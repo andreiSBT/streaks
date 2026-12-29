@@ -10,7 +10,9 @@ import { ShortcutList } from '../components/ShortcutsHelp';
 import { Toggle } from '../components/Toggle';
 import { Button, Row, Section, Segmented } from '../components/ui';
 import { tap } from '../haptics';
-import { ensurePermission, remindersNeedAppOpen, remindersSupported, syncReminder } from '../reminders';
+import { desktop } from '../desktop';
+import { formatTime } from '../reminderPlan';
+import { ensurePermission, needsHomeScreen, reminderMode, remindersSupported, usePushStatus } from '../reminders';
 import { parseBackup, useStore, type Habit, type ThemeSetting } from '../store';
 import { useTheme } from '../theme';
 
@@ -20,8 +22,53 @@ const THEMES: { value: ThemeSetting; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-function formatTime(hour: number, minute: number) {
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const DENIED =
+  reminderMode === 'native'
+    ? 'Notifications are turned off for Streaks. Allow them in your device settings.'
+    : 'Notifications are blocked for Streaks. Allow them in your browser or system settings, then try again.';
+
+function reminderFooter(pushStatus: string): string {
+  const what = "Lists what's left each day, and stays quiet on days you've finished everything. For a reminder about one habit, open it and set one there.";
+  switch (reminderMode) {
+    case 'native':
+      return what;
+    case 'desktop':
+      return `${what} Streaks keeps running in the background after you close its window, so reminders still arrive.`;
+    case 'push':
+      return pushStatus === 'error'
+        ? `${what} Couldn't reach the reminder server, so for now reminders only arrive while Streaks is open.`
+        : `${what} Arrives even when Streaks is closed.`;
+    case 'while-open':
+      return needsHomeScreen
+        ? `${what} On iPhone and iPad, add Streaks to your Home Screen (Share, then Add to Home Screen) to get reminders while it's closed. Until then they only arrive while it's open.`
+        : `${what} This browser only shows reminders while Streaks is open.`;
+    default:
+      return "This browser can't show notifications. Reminders work in the iOS, Android and desktop apps, and in most browsers.";
+  }
+}
+
+/** Desktop only: whether Streaks starts at login, so reminders work after a restart. */
+function OpenAtLogin({ theme }: { theme: ReturnType<typeof useTheme> }) {
+  const [value, setValue] = useState<boolean | null>(null);
+  useEffect(() => {
+    desktop?.getOpenAtLogin().then(setValue).catch(() => {});
+  }, []);
+  if (value === null) return null;
+  return (
+    <Section title="Desktop app" theme={theme} footer="Starts Streaks in the background when you log in, so reminders arrive after a restart too.">
+      <Row label="Open at login" theme={theme} last>
+        <Toggle
+          value={value}
+          onChange={(next) => {
+            setValue(next);
+            desktop?.setOpenAtLogin(next).catch(() => setValue(!next));
+          }}
+          theme={theme}
+          label="Open at login"
+        />
+      </Row>
+    </Section>
+  );
 }
 
 type Status = { tone: 'ok' | 'error'; text: string } | null;
@@ -30,6 +77,7 @@ export default function SettingsScreen() {
   const theme = useTheme();
   const { habits, settings, setSettings, exportBackup, replaceAll, resetAll } = useStore();
   const { reminder } = settings;
+  const pushStatus = usePushStatus();
 
   const [status, setStatus] = useState<Status>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -47,18 +95,12 @@ export default function SettingsScreen() {
 
   const updateReminder = async (next: typeof reminder) => {
     if (next.enabled && !(await ensurePermission())) {
-      setStatus({ tone: 'error', text: remindersNeedAppOpen
-          ? 'Notifications are blocked for Streaks. Allow them in your browser or system settings, then try again.'
-          : 'Notifications are turned off for Streaks. Allow them in your device settings.' });
+      setStatus({ tone: 'error', text: DENIED });
       return;
     }
+    // Scheduling follows the saved settings (see useReminders in _layout).
     setSettings({ reminder: next });
-    try {
-      await syncReminder(next.enabled, next.hour, next.minute);
-      setStatus(null);
-    } catch {
-      setStatus({ tone: 'error', text: "Couldn't schedule the reminder." });
-    }
+    setStatus(null);
   };
 
   const shiftTime = (minutes: number) => {
@@ -102,24 +144,14 @@ export default function SettingsScreen() {
         </Row>
       </Section>
 
-      <Section
-        title="Daily reminder"
-        theme={theme}
-        footer={
-          !remindersSupported
-            ? "This browser can't show notifications. Reminders work in the iOS, Android and desktop apps."
-            : remindersNeedAppOpen
-              ? "A notification at this time each day, while Streaks is open. It's skipped if you've already ticked everything off."
-              : 'A notification at this time each day to tick off your habits.'
-        }
-      >
-        <Row label="Remind me" theme={theme} last={!reminder.enabled}>
+      <Section title="Reminders" theme={theme} footer={reminderFooter(pushStatus)}>
+        <Row label="Daily summary" theme={theme} last={!reminder.enabled}>
           <Toggle
             value={reminder.enabled}
             disabled={!remindersSupported}
             onChange={(enabled) => updateReminder({ ...reminder, enabled })}
             theme={theme}
-            label="Daily reminder"
+            label="Daily summary"
           />
         </Row>
         {reminder.enabled && (
@@ -130,6 +162,8 @@ export default function SettingsScreen() {
           </Row>
         )}
       </Section>
+
+      {desktop && <OpenAtLogin theme={theme} />}
 
       <Section
         title="Backup"
@@ -218,7 +252,6 @@ export default function SettingsScreen() {
                   style={styles.flex}
                   onPress={() => {
                     resetAll();
-                    syncReminder(false, 0, 0).catch(() => {});
                     setConfirmReset(false);
                     setStatus({ tone: 'ok', text: 'All data erased.' });
                   }}

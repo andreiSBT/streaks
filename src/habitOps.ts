@@ -102,5 +102,9 @@ export function normalizeHabit(value: unknown): Habit | null {
   }
   if (h.archived === true) out.archived = true;
   if (Array.isArray(h.celebrated)) out.celebrated = h.celebrated.filter((n) => Number.isInteger(n));
+  const r = h.reminder;
+  if (r && Number.isInteger(r.hour) && Number.isInteger(r.minute) && r.hour >= 0 && r.hour < 24 && r.minute >= 0 && r.minute < 60) {
+    out.reminder = { hour: r.hour, minute: r.minute };
+  }
   return out;
 }

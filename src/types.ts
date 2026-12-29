@@ -24,4 +24,6 @@ export type Habit = {
   archived?: boolean;
   /** Streak milestones already celebrated, so each one shows only once. */
   celebrated?: number[];
+  /** A notification at this local time on days the habit is still to do. */
+  reminder?: { hour: number; minute: number };
 };

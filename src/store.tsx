@@ -53,7 +53,7 @@ export function parseBackup(text: string): Habit[] {
   return habits;
 }
 
-export type HabitChanges = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'goal'>>;
+export type HabitChanges = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'goal' | 'reminder'>>;
 
 function useStoreState() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -119,6 +119,7 @@ function useStoreState() {
           // Partial counts were toward the old goal; completed days stay completed.
           if (changes.goal !== undefined && changes.goal !== h.goal) delete next.counts;
           if (next.goal === 1) delete next.goal;
+          if ('reminder' in changes && !changes.reminder) delete next.reminder;
           return next;
         });
       },

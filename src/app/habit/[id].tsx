@@ -8,8 +8,11 @@ import { Heatmap } from '../../components/Heatmap';
 import { homeFallback } from '../../components/HomeButton';
 import { Icon, type IconName } from '../../components/Icon';
 import { ScheduleEditor } from '../../components/ScheduleEditor';
+import { Toggle } from '../../components/Toggle';
 import { Button, Row, Section, Stepper } from '../../components/ui';
 import { tap } from '../../haptics';
+import { formatTime } from '../../reminderPlan';
+import { ensurePermission, reminderMode, remindersSupported } from '../../reminders';
 import { completionRate, formatStreak, milestonesFor, scheduleOf, streakOf, todayOf } from '../../schedule';
 import { useStore } from '../../store';
 import { useTheme, withAlpha, type Theme } from '../../theme';
@@ -210,6 +213,8 @@ export default function HabitScreen() {
         </Row>
       </Section>
 
+      <ReminderSection habitId={habit.id} reminder={habit.reminder} restDays={scheduleOf(habit).kind === 'weekdays'} theme={theme} />
+
       <View style={styles.actions}>
         {!habit.archived && (
           <Button
@@ -269,3 +274,57 @@ const styles = StyleSheet.create({
   missingText: { fontSize: 16 },
   link: { fontSize: 16, fontWeight: '600' },
 });
+
+/** An optional notification for this habit, on days it's still to do. */
+function ReminderSection({
+  habitId,
+  reminder,
+  restDays,
+  theme,
+}: {
+  habitId: string;
+  reminder?: { hour: number; minute: number };
+  restDays: boolean;
+  theme: Theme;
+}) {
+  const { edit } = useStore();
+  const [blocked, setBlocked] = useState(false);
+  const slot = reminder ? reminder.hour * 4 + Math.round(reminder.minute / 15) : 0;
+
+  let footer = `Only on days it's still to do${restDays ? ', never on rest days' : ''}. Nothing once you've ticked it off or skipped it.`;
+  if (reminderMode === 'while-open') footer += ' This browser only shows reminders while Streaks is open.';
+  if (!remindersSupported) footer = "This browser can't show notifications.";
+  if (blocked) footer = 'Notifications are blocked for Streaks. Allow them in your settings, then try again.';
+
+  return (
+    <Section title="Reminder" theme={theme} footer={footer}>
+      <Row label="Remind me" theme={theme} last={!reminder}>
+        <Toggle
+          value={!!reminder}
+          disabled={!remindersSupported}
+          onChange={async (on) => {
+            if (on && !(await ensurePermission())) return setBlocked(true);
+            setBlocked(false);
+            tap();
+            edit(habitId, { reminder: on ? { hour: 9, minute: 0 } : undefined });
+          }}
+          theme={theme}
+          label="Habit reminder"
+        />
+      </Row>
+      {reminder && (
+        <Row label="Time" theme={theme} last>
+          <Stepper
+            value={slot}
+            min={0}
+            max={95}
+            onChange={(s) => edit(habitId, { reminder: { hour: Math.floor(s / 4), minute: (s % 4) * 15 } })}
+            theme={theme}
+            format={(s) => formatTime(Math.floor(s / 4), (s % 4) * 15)}
+            label="reminder time"
+          />
+        </Row>
+      )}
+    </Section>
+  );
+}

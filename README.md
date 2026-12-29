@@ -2,7 +2,7 @@
 
 A small habit tracker. Add habits, tick them off each day, and keep your streaks going. One Expo / React Native codebase runs on iOS, Android, the web and the desktop (Electron).
 
-Data is stored on the device (AsyncStorage, or localStorage on web and desktop). There is no account and no server.
+Data is stored on the device (AsyncStorage, or localStorage on web and desktop). There is no account. The only server is the small web-push service for website reminders (below), and it never sees habit names or history.
 
 ## Run it
 
@@ -32,7 +32,11 @@ npx expo lint
 - **Insights:** weekly completion trend, best day of the week, and a per-habit table.
 - **Reorder:** drag habits by their handle (or use the arrow buttons).
 - **Keyboard shortcuts (web/desktop):** 1–9 tick habits, N new habit, I insights, `,` settings, ? help, Esc back.
-- Plus: 12-week calendar per habit, personal-best badges, undo after delete, themes, daily reminder, backup export/import.
+- **Reminders:** a daily summary of what's left, and an optional reminder per habit. Both stay quiet on days with nothing to do (all done, skipped or resting). They arrive with the app closed on every platform:
+  - iOS/Android: one-time OS notifications, planned up to 30 days ahead and re-planned whenever habits change.
+  - Website: web push from a Vercel function on a 15-minute schedule. iPhone/iPad need Add to Home Screen first.
+  - Desktop: closing the window hides it; the app keeps running (tray icon on Windows/Linux, Dock on macOS) and can open at login.
+- Plus: 12-week calendar per habit, personal-best badges, undo after delete, themes, backup export/import.
 
 ## Layout
 
@@ -45,16 +49,22 @@ npx expo lint
 | `src/habitOps.ts` | Pure edits to a habit's history (tick, count, skip) and data validation |
 | `src/insights.ts` | Aggregates for the Insights screen |
 | `src/dates.ts` | Day keys and calendar helpers |
-| `src/reminders.ts` | Daily reminder: scheduled on iOS/Android, in-app timer on web/desktop |
+| `src/reminderPlan.ts` | Which reminders to send and when (pure, shared by every platform) |
+| `src/reminders.ts` | Delivers the plan: OS notifications on phones, web push on the website, in-app timers on desktop |
+| `src/webPush.ts`, `public/sw.js` | Website push subscription and the service worker that shows reminders |
+| `api/` | Vercel functions: `push.ts` (subscribe/update/unsubscribe) and `send-reminders.ts` (scheduled sender); logic in `api/_lib/core.ts` |
 | `src/useShortcuts.ts` | Keyboard shortcuts (web/desktop) |
 | `src/backup.ts` | Export and import: files on web and desktop, share sheet or paste on mobile |
 | `src/components/` | `HabitCard`, `Heatmap`, `BarChart`, `ScheduleEditor`, `Celebration`, `Toggle`, `Icon`, and shared `ui` pieces |
 | `src/haptics.ts` | Tap and success haptics (native only) |
 | `src/theme.ts` | Light and dark palettes, chosen by the theme setting |
-| `desktop/main.cjs` | Electron shell; serves `dist/` through an `app://` protocol |
+| `desktop/main.cjs`, `desktop/preload.cjs` | Electron shell: serves `dist/` through an `app://` protocol, runs in the background, open at login |
 
 ## Shipping
 
 - **Mobile:** `npx eas-cli@latest build` (set the real `bundleIdentifier` / `package` in `app.json` first; they are placeholders now).
-- **Web:** `npm run build:web`, then deploy `dist/` to any static host.
+- **Web:** deployed on Vercel (`vercel.json`); pushes to `main` deploy automatically. Website reminders need:
+  - an Upstash Redis database connected to the project (sets `KV_REST_API_URL` / `KV_REST_API_TOKEN`),
+  - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (an https URL); generate keys with `npx web-push generate-vapid-keys`.
+  Without them the site still works; reminders then only arrive while it's open. Run locally with `npx vercel@latest dev` (put the same variables in `.env`).
 - **Desktop installers:** add a packager such as electron-builder or Electron Forge to make `.dmg` / `.exe` files.

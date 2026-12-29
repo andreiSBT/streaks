@@ -1,17 +1,17 @@
 import { Stack, router, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Celebration } from '../components/Celebration';
 import { UndoToast } from '../components/UndoToast';
-import { todayKey } from '../dates';
-import { useBrowserReminder } from '../reminders';
+import { useReminders } from '../reminders';
 import { StoreProvider, useStore } from '../store';
 import { useTheme } from '../theme';
 import { useShortcuts } from '../useShortcuts';
+import { useToday } from '../useToday';
 
 // Keep the splash up until saved habits and settings have loaded, so the
 // first frame already shows the user's data in their chosen theme.
@@ -21,12 +21,9 @@ function ThemedStack() {
   const { loaded, habits, settings } = useStore();
   const theme = useTheme();
 
-  const allDoneToday = useCallback(() => {
-    const today = todayKey();
-    return habits.length > 0 && habits.every((h) => h.done.includes(today));
-  }, [habits]);
-  const { enabled, hour, minute } = settings.reminder;
-  useBrowserReminder(enabled, hour, minute, allDoneToday);
+  const today = useToday();
+  // Waits for saved data, so a reminder isn't cancelled or re-planned from an empty list.
+  useReminders(loaded ? habits : null, settings.reminder, today);
 
   // Esc goes back on inner screens (the home screen handles its own Esc).
   const pathname = usePathname();
