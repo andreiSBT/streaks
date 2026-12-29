@@ -1,5 +1,6 @@
-import { router } from 'expo-router';
-import { Pressable } from 'react-native';
+import { router, useCanGoBack, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { Platform, Pressable } from 'react-native';
 
 import type { Theme } from '../theme';
 import { Icon } from './Icon';
@@ -22,7 +23,21 @@ export function HomeButton({ theme }: { theme: Theme }) {
   );
 }
 
-/** Header options that add HomeButton only when there's nothing to go back to. */
-export function homeFallback(theme: Theme) {
-  return router.canGoBack() ? {} : { headerLeft: () => <HomeButton theme={theme} /> };
+/** Web: names the browser tab after the focused screen ("Gym · Streaks"). */
+export function useTabTitle(title?: string) {
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'web') document.title = title ? `${title} · Streaks` : 'Streaks';
+    }, [title]),
+  );
+}
+
+/**
+ * Header options for an inner screen: its title, plus a HomeButton when
+ * there's nothing to go back to. Also names the browser tab.
+ */
+export function useScreenHeader(theme: Theme, title: string) {
+  const canGoBack = useCanGoBack();
+  useTabTitle(title);
+  return canGoBack ? { title } : { title, headerLeft: () => <HomeButton theme={theme} /> };
 }

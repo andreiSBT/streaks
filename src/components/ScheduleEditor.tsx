@@ -1,21 +1,14 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { weekdayOrder } from '../dates';
 import { tap } from '../haptics';
 import { describeSchedule } from '../schedule';
 import type { Schedule } from '../types';
 import type { Theme } from '../theme';
 import { Segmented, Stepper } from './ui';
 
-// Monday-first display order; values are JS weekdays (0 = Sunday).
-const DAYS = [
-  { value: 1, label: 'M', name: 'Monday' },
-  { value: 2, label: 'T', name: 'Tuesday' },
-  { value: 3, label: 'W', name: 'Wednesday' },
-  { value: 4, label: 'T', name: 'Thursday' },
-  { value: 5, label: 'F', name: 'Friday' },
-  { value: 6, label: 'S', name: 'Saturday' },
-  { value: 0, label: 'S', name: 'Sunday' },
-];
+// Indexed by JS weekday (0 = Sunday); shown in the user's week order.
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 type Kind = Schedule['kind'];
 
@@ -39,6 +32,10 @@ export function ScheduleEditor({ value, onChange, color, theme }: Props) {
     onChange({ kind: 'weekdays', days: has ? value.days.filter((d) => d !== day) : [...value.days, day] });
   };
 
+  const order = weekdayOrder();
+  const days = order.map((value) => ({ value, label: DAY_NAMES[value][0], name: DAY_NAMES[value] }));
+  const weekSpan = `${DAY_NAMES[order[0]].slice(0, 3)}–${DAY_NAMES[order[6]].slice(0, 3)}`;
+
   return (
     <View style={styles.wrap}>
       <Segmented
@@ -54,7 +51,7 @@ export function ScheduleEditor({ value, onChange, color, theme }: Props) {
 
       {value.kind === 'weekdays' && (
         <View style={styles.days} accessibilityRole="none">
-          {DAYS.map((d) => {
+          {days.map((d) => {
             const on = value.days.includes(d.value);
             return (
               <Pressable
@@ -97,7 +94,7 @@ export function ScheduleEditor({ value, onChange, color, theme }: Props) {
         {value.kind === 'weekdays' &&
           `${describeSchedule(value)}. Other days are rest days: they won't break your streak, and doing it anyway still counts.`}
         {value.kind === 'weekly' &&
-          `Any ${value.times} day${value.times === 1 ? '' : 's'} each week (Mon–Sun). The streak counts weeks in a row.`}
+          `Any ${value.times} day${value.times === 1 ? '' : 's'} each week (${weekSpan}). The streak counts weeks in a row.`}
       </Text>
     </View>
   );

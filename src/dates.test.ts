@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { addDays, lastDays, msUntilNext, weekGrid } from './dates.ts';
+import { addDays, lastDays, msUntilNext, setWeekStart, startOfWeek, weekdayOrder, weekGrid } from './dates.ts';
 
 const T = '2026-03-01';
 
@@ -23,6 +23,20 @@ test('weekGrid ends with the week containing today, Monday first', () => {
   assert.equal(grid[1][0], '2026-02-23');
   assert.equal(grid[1][6], T);
   assert.equal(grid[0][0], '2026-02-16');
+});
+
+test('weeks can start on Sunday instead', () => {
+  setWeekStart(0);
+  try {
+    assert.deepEqual(weekdayOrder(), [0, 1, 2, 3, 4, 5, 6]);
+    assert.equal(startOfWeek(T), T, 'a Sunday starts its own week');
+    assert.equal(startOfWeek('2026-03-07'), T, 'the Saturday after belongs to it');
+    const grid = weekGrid(1, '2026-03-04');
+    assert.deepEqual([grid[0][0], grid[0][6]], [T, '2026-03-07']);
+  } finally {
+    setWeekStart(1);
+  }
+  assert.equal(startOfWeek(T), '2026-02-23', 'back to Monday-first');
 });
 
 test('msUntilNext picks later today, or tomorrow once the time has passed', () => {

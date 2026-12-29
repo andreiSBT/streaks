@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { addDays, fromKey } from './dates.ts';
+import { addDays, fromKey, setWeekStart } from './dates.ts';
 import { summarize, weekdayRates, weeklyTrend } from './insights.ts';
-import { mondayOf } from './schedule.ts';
+import { weekStartOf } from './schedule.ts';
 import type { Habit } from './types.ts';
 
 const TODAY = '2026-03-04'; // Wednesday
-const thisMon = mondayOf(TODAY);
+const thisMon = weekStartOf(TODAY);
 const lastMon = addDays(thisMon, -7);
 
 const daily = (done: string[], created = lastMon): Habit => ({
@@ -39,6 +39,17 @@ test('weekdayRates: groups by day of week, Monday first', () => {
   assert.deepEqual([points[0].hit, points[0].due], [2, 2]);
   assert.deepEqual([points[1].hit, points[1].due], [0, 2]);
   assert.equal(points[2].due, 1, 'today (Wed) is open, so only last Wednesday counts');
+});
+
+test('weekdayRates: follows a Sunday-first week when set', () => {
+  setWeekStart(0);
+  try {
+    const points = weekdayRates([daily([lastMon, thisMon])], TODAY, 2);
+    assert.deepEqual(points.map((p) => p.label), ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+    assert.equal(points[1].hit, 2);
+  } finally {
+    setWeekStart(1);
+  }
 });
 
 test('summarize: totals and the longest current streak', () => {

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { homeFallback } from '../components/HomeButton';
+import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
 import { tap } from '../haptics';
 import { describeSchedule, scheduleOf } from '../schedule';
@@ -48,6 +48,7 @@ export default function ReorderScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { active, reorder } = useStore();
+  const header = useScreenHeader(theme, 'Reorder');
   const ids = active.map((h) => h.id);
   const [drag, setDrag] = useState<{ from: number; hover: number; startY: number } | null>(null);
   const [dy] = useState(() => new Animated.Value(0));
@@ -67,7 +68,7 @@ export default function ReorderScreen() {
       scrollEnabled={!drag}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
     >
-      <Stack.Screen options={{ title: 'Reorder', ...homeFallback(theme) }} />
+      <Stack.Screen options={header} />
       <Text style={[styles.intro, { color: theme.muted }]}>
         Drag the handle to change the order on your home screen, or use the arrows.
       </Text>

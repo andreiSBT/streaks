@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cycleDay, decrement, increment, normalizeHabit, toggleDone, toggleSkip } from './habitOps.ts';
+import { cycleDay, decrement, increment, labelOf, normalizeHabit, toggleDone, toggleSkip } from './habitOps.ts';
 import type { Habit } from './types.ts';
 
 const D = '2026-03-04';
@@ -60,4 +60,16 @@ test('normalizeHabit accepts old data and cleans bad optional fields', () => {
   assert.equal(cleaned?.counts, undefined, 'counts on a done day are dropped');
   assert.deepEqual(cleaned?.skips, ['2026-03-05']);
   assert.equal(normalizeHabit({ name: 'x' }), null);
+});
+
+test('normalizeHabit keeps a short emoji icon and drops anything else', () => {
+  assert.equal(normalizeHabit({ ...base, done: [], icon: '📚' })?.icon, '📚');
+  assert.equal(normalizeHabit({ ...base, done: [], icon: '  ' })?.icon, undefined);
+  assert.equal(normalizeHabit({ ...base, done: [], icon: 42 })?.icon, undefined);
+  assert.equal(normalizeHabit({ ...base, done: [], icon: 'x'.repeat(40) })?.icon, undefined);
+});
+
+test('labelOf puts the icon before the name', () => {
+  assert.equal(labelOf({ name: 'Read', icon: '📚' }), '📚 Read');
+  assert.equal(labelOf({ name: 'Read' }), 'Read');
 });

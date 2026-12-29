@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
+import { nativeDriver } from '../animation';
+import { labelOf } from '../habitOps';
 import { success } from '../haptics';
 import { milestoneToCelebrate, milestonesFor, streakOf, unitOf } from '../schedule';
 import { COLORS, useStore, type Habit } from '../store';
@@ -42,7 +44,7 @@ function Confetti() {
           duration: pieces[i].duration,
           delay: pieces[i].delay,
           easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
+          useNativeDriver: nativeDriver,
         }),
       ),
     ).start();
@@ -78,7 +80,7 @@ function Confetti() {
 export function Celebration() {
   const theme = useTheme();
   const today = useToday();
-  const { active, markCelebrated } = useStore();
+  const { active, settings, markCelebrated } = useStore();
   const [shown, setShown] = useState<{ habit: Habit; milestone: number } | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [scale] = useState(() => new Animated.Value(0.85));
@@ -98,6 +100,12 @@ export function Celebration() {
         continue;
       }
       const milestone = milestoneToCelebrate(h, today);
+      // Celebrations turned off: record the milestone quietly, so turning them
+      // back on doesn't replay old ones.
+      if (milestone && !settings.celebrations) {
+        markCelebrated(h.id, milestonesFor(unitOf(h)).filter((m) => m <= milestone));
+        continue;
+      }
       if (milestone) {
         // Deferred so the state update happens outside the effect body.
         const timer = setTimeout(() => {
@@ -107,12 +115,12 @@ export function Celebration() {
         return () => clearTimeout(timer);
       }
     }
-  }, [active, today, shown, markCelebrated]);
+  }, [active, today, shown, markCelebrated, settings.celebrations]);
 
   useEffect(() => {
     if (!shown) return;
     scale.setValue(0.85);
-    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 14, bounciness: 10 }).start();
+    Animated.spring(scale, { toValue: 1, useNativeDriver: nativeDriver, speed: 14, bounciness: 10 }).start();
   }, [shown, scale]);
 
   if (!shown) return null;
@@ -137,7 +145,7 @@ export function Celebration() {
         </Text>
         <Text style={[styles.body, { color: theme.muted }]}>
           {"You've kept "}
-          <Text style={{ color: theme.text, fontWeight: '700' }}>{habit.name}</Text> going for {milestone} {unit}s in a
+          <Text style={{ color: theme.text, fontWeight: '700' }}>{labelOf(habit)}</Text> going for {milestone} {unit}s in a
           row. Keep it up!
         </Text>
         <Pressable

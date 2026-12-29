@@ -1,4 +1,4 @@
-import { Stack, router, usePathname } from 'expo-router';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -10,7 +10,6 @@ import { UndoToast } from '../components/UndoToast';
 import { useReminders } from '../reminders';
 import { StoreProvider, useStore } from '../store';
 import { useTheme } from '../theme';
-import { useShortcuts } from '../useShortcuts';
 import { useToday } from '../useToday';
 
 // Keep the splash up until saved habits and settings have loaded, so the
@@ -24,10 +23,6 @@ function ThemedStack() {
   const today = useToday();
   // Waits for saved data, so a reminder isn't cancelled or re-planned from an empty list.
   useReminders(loaded ? habits : null, settings.reminder, today);
-
-  // Esc goes back on inner screens (the home screen handles its own Esc).
-  const pathname = usePathname();
-  useShortcuts({ escape: () => router.canGoBack() && router.back() }, pathname !== '/');
 
   useEffect(() => {
     if (loaded) SplashScreen.hideAsync().catch(() => {});

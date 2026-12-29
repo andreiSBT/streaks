@@ -4,10 +4,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BarChart, type Bar } from '../components/BarChart';
-import { homeFallback } from '../components/HomeButton';
+import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
 import { Section } from '../components/ui';
 import { fromKey } from '../dates';
+import { labelOf } from '../habitOps';
 import { summarize, weekdayRates, weeklyTrend } from '../insights';
 import { completionRate, formatStreak, streakOf } from '../schedule';
 import { useStore } from '../store';
@@ -15,7 +16,8 @@ import { useLayout, useTheme, type Theme } from '../theme';
 import { useToday } from '../useToday';
 
 const pct = (r: number | null) => (r === null ? '—' : `${Math.round(r * 100)}%`);
-const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+// Indexed by JS weekday (0 = Sunday).
+const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function Tile({ value, label, theme }: { value: string; label: string; theme: Theme }) {
   return (
@@ -35,23 +37,26 @@ export default function InsightsScreen() {
   const insets = useSafeAreaInsets();
   const { wide } = useLayout();
   const today = useToday();
-  const { active } = useStore();
+  const { active, settings } = useStore();
+  const header = useScreenHeader(theme, 'Insights');
 
-  const summary = useMemo(() => summarize(active, today), [active, today]);
-  const trend = useMemo(() => weeklyTrend(active, today, 12), [active, today]);
-  const weekdays = useMemo(() => weekdayRates(active, today, 12), [active, today]);
+  // weekStart is a dependency because the week-based numbers read that setting.
+  const { weekStart } = settings;
+  const summary = useMemo(() => summarize(active, today), [active, today, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trend = useMemo(() => weeklyTrend(active, today, 12), [active, today, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  const weekdays = useMemo(() => weekdayRates(active, today, 12), [active, today, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(
     () =>
       active
         .map((h) => ({ habit: h, streak: streakOf(h, today), rate: completionRate(h, today) }))
         .sort((a, b) => b.rate.rate - a.rate.rate),
-    [active, today],
+    [active, today, weekStart], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (active.length === 0) {
     return (
       <View style={[styles.emptyWrap, { backgroundColor: theme.bg }]}>
-        <Stack.Screen options={{ title: 'Insights', ...homeFallback(theme) }} />
+        <Stack.Screen options={header} />
         <Icon name="chart" size={32} color={theme.muted} />
         <Text style={[styles.emptyText, { color: theme.muted }]}>Add a habit and check in for a few days to see your insights.</Text>
         <Link href="/" style={[styles.link, { color: theme.accent }]}>
@@ -90,7 +95,7 @@ export default function InsightsScreen() {
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32, maxWidth: wide ? 820 : 560 }]}>
-      <Stack.Screen options={{ title: 'Insights', ...homeFallback(theme) }} />
+      <Stack.Screen options={header} />
 
       <View style={styles.tiles}>
         <Tile value={pct(summary.averageRate)} label="Average completion" theme={theme} />
@@ -108,7 +113,7 @@ export default function InsightsScreen() {
           <Section
             title="Weekly completion"
             theme={theme}
-            footer="Share of due check-ins completed each week (Monday–Sunday). Hover or tap a bar for details."
+            footer={`Share of due check-ins completed each week (${weekStart === 1 ? 'Monday–Sunday' : 'Sunday–Saturday'}). Hover or tap a bar for details.`}
           >
             <BarChart
               bars={trendBars}
@@ -156,7 +161,7 @@ export default function InsightsScreen() {
               <View style={[styles.thName, styles.nameCell]}>
                 <View style={[styles.dot, { backgroundColor: habit.color }]} />
                 <Text style={[styles.td, { color: theme.text }]} numberOfLines={1}>
-                  {habit.name}
+                  {labelOf(habit)}
                 </Text>
               </View>
               <Text style={[styles.td, styles.thNum, { color: theme.text }]}>{formatStreak(streak.current, streak.unit)}</Text>

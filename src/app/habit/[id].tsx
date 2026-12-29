@@ -5,16 +5,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ColorPicker } from '../../components/ColorPicker';
 import { Heatmap } from '../../components/Heatmap';
-import { homeFallback } from '../../components/HomeButton';
+import { IconPicker } from '../../components/IconPicker';
+import { useScreenHeader } from '../../components/HomeButton';
 import { Icon, type IconName } from '../../components/Icon';
 import { ScheduleEditor } from '../../components/ScheduleEditor';
 import { Toggle } from '../../components/Toggle';
 import { Button, Row, Section, Stepper } from '../../components/ui';
+import { addDays, fromKey, weekGrid } from '../../dates';
+import { labelOf } from '../../habitOps';
 import { tap } from '../../haptics';
 import { formatTime } from '../../reminderPlan';
 import { ensurePermission, reminderMode, remindersSupported } from '../../reminders';
-import { completionRate, formatStreak, milestonesFor, scheduleOf, streakOf, todayOf } from '../../schedule';
-import { useStore } from '../../store';
+import { completionRate, formatStreak, milestonesFor, scheduleOf, startOf, streakOf, todayOf } from '../../schedule';
+import { useStore, type Habit } from '../../store';
 import { useTheme, withAlpha, type Theme } from '../../theme';
 import { useToday } from '../../useToday';
 
@@ -69,11 +72,14 @@ export default function HabitScreen() {
   const today = useToday();
   const { habits, cycle, edit, increment, decrement, toggleSkip, setArchived, remove } = useStore();
   const habit = habits.find((h) => h.id === id);
+  /** How many blocks of WEEKS the calendar has been paged back. */
+  const [page, setPage] = useState(0);
+  const header = useScreenHeader(theme, habit ? labelOf(habit) : 'Not found');
 
   if (!habit) {
     return (
       <View style={[styles.missing, { backgroundColor: theme.bg }]}>
-        <Stack.Screen options={{ title: 'Not found', ...homeFallback(theme) }} />
+        <Stack.Screen options={header} />
         <Text style={[styles.missingText, { color: theme.muted }]}>{"This habit doesn't exist any more."}</Text>
         <Link href="/" style={[styles.link, { color: theme.accent }]}>
           Back to your habits
@@ -89,7 +95,7 @@ export default function HabitScreen() {
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: habit.name, ...homeFallback(theme) }} />
+      <Stack.Screen options={header} />
 
       {habit.archived && (
         <View style={[styles.banner, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -143,9 +149,7 @@ export default function HabitScreen() {
         </Section>
       )}
 
-      <Section title={`Last ${WEEKS} weeks`} theme={theme} footer="Tap a square to cycle it: done → skipped → empty.">
-        <Heatmap weeks={WEEKS} habit={habit} today={today} theme={theme} onCycle={(day) => cycle(habit.id, day)} />
-      </Section>
+      <History habit={habit} today={today} page={page} onPage={setPage} onCycle={(day) => cycle(habit.id, day)} theme={theme} />
 
       <Section title="Milestones" theme={theme} footer={`Earned by your best streak. Next: ${milestones.find((m) => m > best) ?? '—'} ${unit}s.`}>
         <View style={[styles.padded, styles.milestones]}>
@@ -174,10 +178,11 @@ export default function HabitScreen() {
         </View>
       </Section>
 
-      <Section title="Name and colour" theme={theme}>
+      <Section title="Name, icon and colour" theme={theme}>
         <View style={styles.padded}>
           {/* Keyed on the saved name so the field resets if the name changes elsewhere. */}
           <NameField key={habit.name} initial={habit.name} onSave={(name) => edit(habit.id, { name })} theme={theme} />
+          <IconPicker value={habit.icon} onChange={(icon) => edit(habit.id, { icon })} color={habit.color} theme={theme} />
           <ColorPicker value={habit.color} onChange={(color) => edit(habit.id, { color })} theme={theme} />
         </View>
       </Section>
@@ -216,6 +221,7 @@ export default function HabitScreen() {
       <ReminderSection habitId={habit.id} reminder={habit.reminder} restDays={scheduleOf(habit).kind === 'weekdays'} theme={theme} />
 
       <View style={styles.actions}>
+        {/* Both show an Undo bar for a few seconds. */}
         {!habit.archived && (
           <Button
             label="Archive"
@@ -229,7 +235,6 @@ export default function HabitScreen() {
             style={styles.flex}
           />
         )}
-        {/* No confirm step: an Undo bar appears for a few seconds. */}
         <Button
           label="Delete"
           icon="trash"
@@ -273,7 +278,59 @@ const styles = StyleSheet.create({
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   missingText: { fontSize: 16 },
   link: { fontSize: 16, fontWeight: '600' },
+  historyNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  later: { flexDirection: 'row-reverse' },
 });
+
+function shortDate(day: string, withYear: boolean) {
+  return fromKey(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
+}
+
+/** The calendar, paged back WEEKS at a time through older history. */
+function History({
+  habit,
+  today,
+  page,
+  onPage,
+  onCycle,
+  theme,
+}: {
+  habit: Habit;
+  today: string;
+  page: number;
+  onPage: (page: number) => void;
+  onCycle: (day: string) => void;
+  theme: Theme;
+}) {
+  const end = addDays(today, -7 * WEEKS * page);
+  const grid = weekGrid(WEEKS, end);
+  const first = grid[0][0];
+  const last = grid[WEEKS - 1][6] > today ? today : grid[WEEKS - 1][6];
+  // Older pages are only worth showing while there's history before this one.
+  const canGoBack = first > startOf(habit);
+  const withYear = first.slice(0, 4) !== today.slice(0, 4);
+  const title = page === 0 ? `Last ${WEEKS} weeks` : `${shortDate(first, withYear)} – ${shortDate(last, withYear)}`;
+
+  return (
+    <Section title={title} theme={theme} footer="Tap a square to cycle it: done → skipped → empty.">
+      <Heatmap weeks={WEEKS} end={end} habit={habit} today={today} theme={theme} onCycle={onCycle} />
+      {(page > 0 || canGoBack) && (
+        <View style={[styles.historyNav, { borderTopColor: theme.border }]}>
+          <Button label="Earlier" icon="chevron-left" theme={theme} disabled={!canGoBack} onPress={() => onPage(page + 1)} />
+          {page > 1 && <Button label="Today" theme={theme} onPress={() => onPage(0)} />}
+          <Button label="Later" icon="chevron-right" theme={theme} disabled={page === 0} onPress={() => onPage(page - 1)} style={styles.later} />
+        </View>
+      )}
+    </Section>
+  );
+}
 
 /** An optional notification for this habit, on days it's still to do. */
 function ReminderSection({

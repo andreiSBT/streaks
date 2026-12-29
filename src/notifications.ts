@@ -1,0 +1,16 @@
+// Web build of notifications.native.ts: phones only, so these do nothing.
+// Browsers and the desktop app use the Notification API and web push instead
+// (see reminders.ts).
+
+import type { SummarySetting } from './reminderPlan';
+import type { Habit } from './types';
+
+export async function ensureNativePermission(): Promise<boolean> {
+  return false;
+}
+
+export async function scheduleNative(_habits: Habit[], _summary: SummarySetting, _today: string): Promise<void> {}
+
+export function onNotificationOpen(_open: (url: string) => void): () => void {
+  return () => {};
+}

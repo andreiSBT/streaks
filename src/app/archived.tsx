@@ -2,7 +2,7 @@ import { Link, Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { homeFallback } from '../components/HomeButton';
+import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/ui';
 import { tap } from '../haptics';
@@ -16,10 +16,11 @@ export default function ArchivedScreen() {
   const insets = useSafeAreaInsets();
   const today = useToday();
   const { archived, setArchived, remove } = useStore();
+  const header = useScreenHeader(theme, 'Archived');
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-      <Stack.Screen options={{ title: 'Archived', ...homeFallback(theme) }} />
+      <Stack.Screen options={header} />
 
       {archived.length === 0 ? (
         <View style={styles.empty}>

@@ -3,7 +3,7 @@ export type Schedule =
   | { kind: 'daily' }
   /** Specific weekdays; 0 = Sunday … 6 = Saturday. Other days are rest days. */
   | { kind: 'weekdays'; days: number[] }
-  /** A number of times per Monday–Sunday week, on any days. */
+  /** A number of times per week (starting on the user's first day of the week), on any days. */
   | { kind: 'weekly'; times: number };
 
 export type Habit = {
@@ -24,6 +24,8 @@ export type Habit = {
   archived?: boolean;
   /** Streak milestones already celebrated, so each one shows only once. */
   celebrated?: number[];
+  /** An optional emoji shown before the name. */
+  icon?: string;
   /** A notification at this local time on days the habit is still to do. */
   reminder?: { hour: number; minute: number };
 };

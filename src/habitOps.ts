@@ -13,6 +13,11 @@ function withoutCount(h: Habit, day: string): Record<string, number> {
   return next;
 }
 
+/** The habit's name with its emoji in front, if it has one. */
+export function labelOf(h: Pick<Habit, 'name' | 'icon'>): string {
+  return h.icon ? `${h.icon} ${h.name}` : h.name;
+}
+
 /** Done ⇄ not done (clears any partial count or skip). */
 export function toggleDone(h: Habit, day: string): Habit {
   if (h.done.includes(day)) return { ...h, done: without(h.done, day), counts: withoutCount(h, day) };
@@ -102,6 +107,7 @@ export function normalizeHabit(value: unknown): Habit | null {
   }
   if (h.archived === true) out.archived = true;
   if (Array.isArray(h.celebrated)) out.celebrated = h.celebrated.filter((n) => Number.isInteger(n));
+  if (typeof h.icon === 'string' && h.icon.trim() && h.icon.length <= 16) out.icon = h.icon.trim();
   const r = h.reminder;
   if (r && Number.isInteger(r.hour) && Number.isInteger(r.minute) && r.hour >= 0 && r.hour < 24 && r.minute >= 0 && r.minute < 60) {
     out.reminder = { hour: r.hour, minute: r.minute };

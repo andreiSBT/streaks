@@ -4,6 +4,7 @@
 // the dates to stay quiet. Unit-tested in reminderPlan.test.ts.
 
 import { addDays, fromKey } from './dates.ts';
+import { labelOf } from './habitOps.ts';
 import { scheduleOf, todayOf } from './schedule.ts';
 import type { Habit } from './types.ts';
 
@@ -63,8 +64,8 @@ export function occurrences(habits: Habit[], summary: SummarySetting, from: stri
     for (const rule of rules) {
       if (!ruleMatchesDay(rule, date)) continue;
       const pending = rule.habitId
-        ? [byId.get(rule.habitId)!].filter((h) => pendingOn(h, date)).map((h) => h.name)
-        : habits.filter((h) => pendingOn(h, date)).map((h) => h.name);
+        ? [byId.get(rule.habitId)!].filter((h) => pendingOn(h, date)).map(labelOf)
+        : habits.filter((h) => pendingOn(h, date)).map(labelOf);
       if (pending.length === 0) continue;
       out.push({ key: rule.key, date, hour: rule.hour, minute: rule.minute, habitId: rule.habitId, pending });
     }

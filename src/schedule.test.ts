@@ -8,7 +8,7 @@ import {
   dayState,
   describeSchedule,
   milestoneToCelebrate,
-  mondayOf,
+  weekStartOf,
   streakOf,
   todayOf,
 } from './schedule.ts';
@@ -52,7 +52,7 @@ test('weekdays: rest days neither break nor count', () => {
 
 test('weekly: streak is in weeks; the current week never breaks it', () => {
   const schedule: Schedule = { kind: 'weekly', times: 2 };
-  const thisMon = mondayOf(TODAY);
+  const thisMon = weekStartOf(TODAY);
   const lastMon = addDays(thisMon, -7);
   const prevMon = addDays(thisMon, -14);
   const h = habit([addDays(lastMon, 0), addDays(lastMon, 3), addDays(prevMon, 1), addDays(prevMon, 2)], {
@@ -70,12 +70,12 @@ test('weekly: streak is in weeks; the current week never breaks it', () => {
 
 test('weekly: skips lower that week’s target; a mid-week start is not a miss', () => {
   const schedule: Schedule = { kind: 'weekly', times: 3 };
-  const lastMon = addDays(mondayOf(TODAY), -7);
+  const lastMon = addDays(weekStartOf(TODAY), -7);
   const h = habit([lastMon, addDays(lastMon, 1)], { schedule, skips: [addDays(lastMon, 4)], createdAt: fromKey(lastMon).getTime() });
   assert.equal(streakOf(h, TODAY).current, 1);
   const lateStart = habit([], { schedule, createdAt: fromKey(addDays(lastMon, 5)).getTime() });
   assert.equal(streakOf(lateStart, TODAY).current, 0);
-  assert.equal(streakOf({ ...lateStart, done: [mondayOf(TODAY), addDays(mondayOf(TODAY), 1), TODAY] }, TODAY).current, 1);
+  assert.equal(streakOf({ ...lateStart, done: [weekStartOf(TODAY), addDays(weekStartOf(TODAY), 1), TODAY] }, TODAY).current, 1);
 });
 
 test('completionRate ignores rest and skipped days, and today until done', () => {
@@ -91,7 +91,7 @@ test('todayOf: rest days and skips are not due; weekly is due until the target i
   assert.equal(restDay.rest, true);
   assert.equal(restDay.due, false);
   assert.equal(todayOf(habit([], { skips: [TODAY] }), TODAY).due, false);
-  const weekly = habit([mondayOf(TODAY)], { schedule: { kind: 'weekly', times: 1 } });
+  const weekly = habit([weekStartOf(TODAY)], { schedule: { kind: 'weekly', times: 1 } });
   assert.equal(todayOf(weekly, TODAY).due, false);
   assert.deepEqual(todayOf(weekly, TODAY).week, { done: 1, target: 1 });
 });

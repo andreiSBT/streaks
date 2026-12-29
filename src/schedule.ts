@@ -1,7 +1,7 @@
 // Streak, completion and "today" logic that respects each habit's schedule,
 // daily goal and skipped days. Pure functions, unit-tested in schedule.test.ts.
 
-import { addDays, fromKey, toKey } from './dates.ts';
+import { addDays, fromKey, startOfWeek, toKey } from './dates.ts';
 import type { Habit, Schedule } from './types.ts';
 
 export type Unit = 'day' | 'week';
@@ -30,10 +30,8 @@ export function isScheduled(schedule: Schedule, day: string): boolean {
   return schedule.kind === 'weekdays' ? schedule.days.includes(fromKey(day).getDay()) : true;
 }
 
-/** The Monday of the week containing `day`. */
-export function mondayOf(day: string): string {
-  return addDays(day, -((fromKey(day).getDay() + 6) % 7));
-}
+/** The first day of the week containing `day` (Monday or Sunday, per settings). */
+export const weekStartOf = startOfWeek;
 
 /** The earliest day the habit has any history: creation, or an earlier backfilled entry. */
 export function startOf(h: Habit): string {
@@ -55,8 +53,8 @@ function periods(h: Habit, today: string): Status[] {
   if (start > today) return out;
 
   if (schedule.kind === 'weekly') {
-    const thisWeek = mondayOf(today);
-    for (let week = mondayOf(start); week <= thisWeek; week = addDays(week, 7)) {
+    const thisWeek = weekStartOf(today);
+    for (let week = weekStartOf(start); week <= thisWeek; week = addDays(week, 7)) {
       let doneCount = 0;
       let skipCount = 0;
       for (let i = 0; i < 7; i++) {
@@ -113,8 +111,8 @@ export function completionRate(h: Habit, today: string): Rate {
     let hit = 0;
     let target = 0;
     for (let w = 1; w <= 4; w++) {
-      const week = addDays(mondayOf(today), -7 * w);
-      if (week < mondayOf(start)) break;
+      const week = addDays(weekStartOf(today), -7 * w);
+      if (week < weekStartOf(start)) break;
       let doneCount = 0;
       let skipCount = 0;
       for (let i = 0; i < 7; i++) {
@@ -181,11 +179,11 @@ export function todayOf(h: Habit, today: string): Today {
   const base = { done, skipped, count: countOn(h, today), goal: goalOf(h) };
 
   if (schedule.kind === 'weekly') {
-    const monday = mondayOf(today);
+    const first = weekStartOf(today);
     let doneCount = 0;
     let skipCount = 0;
     for (let i = 0; i < 7; i++) {
-      const d = addDays(monday, i);
+      const d = addDays(first, i);
       if (h.done.includes(d)) doneCount++;
       else if (h.skips?.includes(d)) skipCount++;
     }

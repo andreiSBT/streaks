@@ -1,7 +1,8 @@
 import { Link } from 'expo-router';
-import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { fromKey, weekdayLetter } from '../dates';
+import { labelOf } from '../habitOps';
 import { success, tap } from '../haptics';
 import { countOn, dayState, formatStreak, streakOf, todayOf } from '../schedule';
 import type { Habit } from '../store';
@@ -20,14 +21,14 @@ type Props = {
   onToggleSkip: () => void;
   /** Tap on a day dot: done ⇄ not done. */
   onDayPress: (day: string) => void;
-  /** Keyboard shortcut number shown on desktop/web (1–9). */
-  shortcut?: number;
+  /** Show the last seven days under the habit. */
+  showWeek?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 const CHECK = 42;
 
-export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onToggleSkip, onDayPress, shortcut, style }: Props) {
+export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onToggleSkip, onDayPress, showWeek = true, style }: Props) {
   const t = todayOf(habit, today);
   const { current, best, unit } = streakOf(habit, today);
   const personalBest = current >= 3 && current === best;
@@ -108,7 +109,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
           <Pressable style={styles.titleBlock} accessibilityRole="link" accessibilityLabel={`Open ${habit.name}`}>
             <View style={styles.titleText}>
               <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
-                {habit.name}
+                {labelOf(habit)}
               </Text>
               <View style={styles.metaRow}>
                 {showFlame && <Icon name="flame" size={14} color={habit.color} filled />}
@@ -124,16 +125,12 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
                 ) : null}
               </View>
             </View>
-            {shortcut && Platform.OS === 'web' ? (
-              <Text style={[styles.kbd, { color: theme.muted, borderColor: theme.border }]} accessibilityElementsHidden>
-                {shortcut}
-              </Text>
-            ) : null}
             <Icon name="chevron-right" size={20} color={theme.muted} />
           </Pressable>
         </Link>
       </View>
 
+      {showWeek && (
       <View style={styles.week}>
         {days.map((day) => {
           const state = dayState(habit, day);
@@ -186,6 +183,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
           );
         })}
       </View>
+      )}
     </View>
   );
 }
@@ -215,7 +213,6 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13, fontWeight: '500' },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, marginLeft: 2 },
   badgeText: { fontSize: 11, fontWeight: '700' },
-  kbd: { fontSize: 11, fontWeight: '700', borderWidth: 1, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
   week: { flexDirection: 'row', justifyContent: 'space-between' },
   dayCol: { alignItems: 'center', gap: 6, flex: 1 },
   dayLetter: { fontSize: 11, fontWeight: '600' },

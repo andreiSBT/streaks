@@ -1,24 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { setWeekStart } from './dates';
 import { cycleDay, decrement, increment, normalizeHabit, toggleDone, toggleSkip } from './habitOps';
-import type { Habit } from './types';
+import { setHapticsEnabled } from './haptics';
+import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from './settings';
+import type { Habit, Schedule } from './types';
 
 export type { Habit, Schedule } from './types';
 
-export type ThemeSetting = 'system' | 'light' | 'dark';
+export type { FinishedSetting, Settings, ThemeSetting } from './settings';
+export { COLORS, DEFAULT_SETTINGS } from './settings';
 
-export type Settings = {
-  theme: ThemeSetting;
-  reminder: { enabled: boolean; hour: number; minute: number };
-};
-
-export const COLORS = ['#F97316', '#EF4444', '#EC4899', '#8B5CF6', '#3B82F6', '#14B8A6', '#22C55E', '#EAB308'];
-
-export const DEFAULT_SETTINGS: Settings = {
-  theme: 'system',
-  reminder: { enabled: false, hour: 20, minute: 0 },
-};
+/** What the Undo bar can take back. */
+export type Undoable = { kind: 'delete'; habit: Habit; index: number } | { kind: 'archive'; habit: Habit };
 
 // The storage key stays at v1: newer fields are optional, so old data loads as-is.
 const HABITS_KEY = 'streaks.habits.v1';
@@ -53,22 +48,29 @@ export function parseBackup(text: string): Habit[] {
   return habits;
 }
 
-export type HabitChanges = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'goal' | 'reminder'>>;
+export type HabitChanges = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'goal' | 'reminder' | 'icon'>>;
+
+export type NewHabit = { name: string; color: string; schedule?: Schedule; goal?: number };
 
 function useStoreState() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
-  /** The most recently deleted habit and where it was, so it can be undone. */
-  const [lastDeleted, setLastDeleted] = useState<{ habit: Habit; index: number } | null>(null);
+  /** The last delete or archive, so the Undo bar can reverse it. */
+  const [undoable, setUndoable] = useState<Undoable | null>(null);
 
   useEffect(() => {
-    Promise.all([read<unknown>(HABITS_KEY, []), read<Partial<Settings>>(SETTINGS_KEY, {})]).then(([h, s]) => {
+    Promise.all([read<unknown>(HABITS_KEY, []), read<unknown>(SETTINGS_KEY, {})]).then(([h, s]) => {
       setHabits(normalizeAll(h));
-      setSettings({ ...DEFAULT_SETTINGS, ...s });
+      setSettings(normalizeSettings(s));
       setLoaded(true);
     });
   }, []);
+
+  // Settings read outside React (date maths, haptics) follow the saved values.
+  // Set during render, before children compute anything from them.
+  setWeekStart(settings.weekStart);
+  setHapticsEnabled(settings.haptics);
 
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(HABITS_KEY, JSON.stringify(habits)).catch(() => {});
@@ -84,7 +86,7 @@ function useStoreState() {
 
   const actions = useMemo(
     () => ({
-      add(name: string, color: string) {
+      add({ name, color, schedule, goal }: NewHabit) {
         const habit: Habit = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           name: name.trim(),
@@ -93,6 +95,8 @@ function useStoreState() {
           done: [],
           celebrated: [],
         };
+        if (schedule && schedule.kind !== 'daily') habit.schedule = schedule;
+        if (goal && goal > 1) habit.goal = goal;
         setHabits((h) => [...h, habit]);
       },
       /** Plain done ⇄ not done for a day. */
@@ -120,10 +124,16 @@ function useStoreState() {
           if (changes.goal !== undefined && changes.goal !== h.goal) delete next.counts;
           if (next.goal === 1) delete next.goal;
           if ('reminder' in changes && !changes.reminder) delete next.reminder;
+          if ('icon' in changes && !changes.icon) delete next.icon;
           return next;
         });
       },
       setArchived(id: string, archived: boolean) {
+        const habit = habits.find((h) => h.id === id);
+        if (!habit) return;
+        // Archiving offers an Undo; restoring is its own undo.
+        if (archived && !habit.archived) setUndoable({ kind: 'archive', habit });
+        else if (!archived && undoable?.habit.id === id) setUndoable(null);
         update(id, (h) => {
           const next = { ...h };
           if (archived) next.archived = true;
@@ -146,24 +156,35 @@ function useStoreState() {
       remove(id: string) {
         const index = habits.findIndex((h) => h.id === id);
         if (index < 0) return;
-        setLastDeleted({ habit: habits[index], index });
+        setUndoable({ kind: 'delete', habit: habits[index], index });
         setHabits((list) => list.filter((h) => h.id !== id));
       },
-      undoRemove() {
-        if (!lastDeleted) return;
-        const { habit, index } = lastDeleted;
-        setHabits((list) => (list.some((h) => h.id === habit.id) ? list : [...list.slice(0, index), habit, ...list.slice(index)]));
-        setLastDeleted(null);
+      undo() {
+        if (!undoable) return;
+        if (undoable.kind === 'delete') {
+          const { habit, index } = undoable;
+          setHabits((list) => (list.some((h) => h.id === habit.id) ? list : [...list.slice(0, index), habit, ...list.slice(index)]));
+        } else {
+          const { id } = undoable.habit;
+          update(id, (h) => {
+            const next = { ...h };
+            delete next.archived;
+            return next;
+          });
+        }
+        setUndoable(null);
       },
       dismissUndo() {
-        setLastDeleted(null);
+        setUndoable(null);
       },
       replaceAll(next: Habit[]) {
+        // An Undo from before the import would bring an old habit back into the new set.
+        setUndoable(null);
         setHabits(next);
       },
       resetAll() {
         setHabits([]);
-        setLastDeleted(null);
+        setUndoable(null);
         setSettings(DEFAULT_SETTINGS);
       },
       setSettings(changes: Partial<Settings>) {
@@ -177,13 +198,13 @@ function useStoreState() {
         );
       },
     }),
-    [habits, lastDeleted, update],
+    [habits, undoable, update],
   );
 
   const active = useMemo(() => habits.filter((h) => !h.archived), [habits]);
   const archived = useMemo(() => habits.filter((h) => h.archived), [habits]);
 
-  return { habits, active, archived, settings, loaded, lastDeleted, ...actions };
+  return { habits, active, archived, settings, loaded, undoable, ...actions };
 }
 
 type Store = ReturnType<typeof useStoreState>;

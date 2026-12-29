@@ -1,18 +1,18 @@
-import { Link, router } from 'expo-router';
+import { Link } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AddHabit, colorAfter } from '../components/AddHabit';
+import { useTabTitle } from '../components/HomeButton';
 import { HabitCard } from '../components/HabitCard';
 import { Icon, type IconName } from '../components/Icon';
-import { ShortcutsHelp } from '../components/ShortcutsHelp';
 import { fromKey, lastDays } from '../dates';
-import { success, tap } from '../haptics';
+import { tap } from '../haptics';
+import { arrangeHome } from '../homeList';
 import { todayOf } from '../schedule';
-import { COLORS, useStore } from '../store';
+import { COLORS, useStore, type NewHabit } from '../store';
 import { useLayout, useTheme, withAlpha, type Theme } from '../theme';
-import { useShortcuts } from '../useShortcuts';
 import { useToday } from '../useToday';
 
 const STARTERS = ['Drink water', 'Read 10 pages', 'Walk 20 min', 'Meditate', 'Stretch', 'Journal'];
@@ -54,7 +54,7 @@ function Progress({ done, total, theme }: { done: number; total: number; theme: 
   );
 }
 
-function EmptyState({ theme, onPick }: { theme: Theme; onPick: (name: string, color: string) => void }) {
+function EmptyState({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) => void }) {
   return (
     <View style={styles.empty}>
       <View style={[styles.emptyIcon, { backgroundColor: withAlpha(COLORS[0], 0.12) }]}>
@@ -70,7 +70,7 @@ function EmptyState({ theme, onPick }: { theme: Theme; onPick: (name: string, co
             key={name}
             onPress={() => {
               tap();
-              onPick(name, COLORS[i % COLORS.length]);
+              onPick({ name, color: COLORS[i % COLORS.length] });
             }}
             accessibilityRole="button"
             accessibilityLabel={`Add ${name}`}
@@ -117,38 +117,20 @@ function FooterLink({ href, icon, label, theme }: { href: '/reorder' | '/archive
 export default function Home() {
   const theme = useTheme();
   const { wide, maxWidth } = useLayout();
-  // Number badges for keyboard shortcuts only where a keyboard is likely.
-  const { width } = useWindowDimensions();
-  const showKeys = Platform.OS === 'web' && width >= 700;
   const today = useToday();
   const days = useMemo(() => lastDays(7, today), [today]);
-  const { active, archived, add, increment, decrement, toggle, toggleSkip } = useStore();
+  const { active, archived, settings, add, increment, decrement, toggle, toggleSkip } = useStore();
   const [adding, setAdding] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  useTabTitle();
 
   const states = active.map((h) => todayOf(h, today));
   const due = states.filter((s) => s.due).length;
   const doneToday = states.filter((s) => s.due && s.done).length;
   const dateLabel = fromKey(today).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 
-  const shortcutHandlers: Record<string, () => void> = {
-    n: () => setAdding(true),
-    i: () => router.push('/insights'),
-    ',': () => router.push('/settings'),
-    '?': () => setHelp((v) => !v),
-    escape: () => {
-      setHelp(false);
-      setAdding(false);
-    },
-  };
-  active.slice(0, 9).forEach((h, i) => {
-    shortcutHandlers[String(i + 1)] = () => {
-      const t = todayOf(h, today);
-      if (!t.done && t.count + 1 >= t.goal) success();
-      increment(h.id, today);
-    };
-  });
-  useShortcuts(shortcutHandlers);
+  const { shown, hidden } = arrangeHome(active, today, settings);
+  const list = revealed ? [...shown, ...hidden] : shown;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
@@ -171,23 +153,49 @@ export default function Home() {
         {active.length === 0 ? (
           <EmptyState theme={theme} onPick={add} />
         ) : (
-          <View style={[styles.list, wide && styles.grid]}>
-            {active.map((habit, i) => (
-              <HabitCard
-                key={habit.id}
-                habit={habit}
-                days={days}
-                today={today}
-                theme={theme}
-                shortcut={showKeys && i < 9 ? i + 1 : undefined}
-                onCheck={() => increment(habit.id, today)}
-                onDecrement={() => decrement(habit.id, today)}
-                onToggleSkip={() => toggleSkip(habit.id, today)}
-                onDayPress={(day) => toggle(habit.id, day)}
-                style={wide ? styles.gridItem : undefined}
-              />
-            ))}
-          </View>
+          <>
+            {list.length === 0 && (
+              <View style={[styles.allClear, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                <Icon name="flame" size={22} color={theme.accent} filled />
+                <Text style={[styles.allClearText, { color: theme.text }]}>
+                  {due > 0 && doneToday === due ? 'All done for today. Nice work!' : 'Nothing left to do today.'}
+                </Text>
+              </View>
+            )}
+            <View style={[styles.list, wide && styles.grid]}>
+              {list.map((habit) => (
+                <HabitCard
+                  key={habit.id}
+                  habit={habit}
+                  days={days}
+                  today={today}
+                  theme={theme}
+                  showWeek={settings.weekStrip}
+                  onCheck={() => increment(habit.id, today)}
+                  onDecrement={() => decrement(habit.id, today)}
+                  onToggleSkip={() => toggleSkip(habit.id, today)}
+                  onDayPress={(day) => toggle(habit.id, day)}
+                  style={wide ? styles.gridItem : undefined}
+                />
+              ))}
+            </View>
+            {hidden.length > 0 && (
+              <Pressable
+                onPress={() => {
+                  tap();
+                  setRevealed((v) => !v);
+                }}
+                accessibilityRole="button"
+                hitSlop={6}
+                style={styles.reveal}
+              >
+                <Icon name={revealed ? 'arrow-up' : 'arrow-down'} size={15} color={theme.muted} />
+                <Text style={[styles.footerText, { color: theme.muted }]}>
+                  {revealed ? 'Hide' : 'Show'} {hidden.length} {hiddenLabel(settings.finished === 'hide', settings.showNotDue)}
+                </Text>
+              </Pressable>
+            )}
+          </>
         )}
 
         <AddHabit
@@ -208,16 +216,17 @@ export default function Home() {
         )}
 
         {active.length > 0 && (
-          <Text style={[styles.tip, { color: theme.muted }]}>
-            {Platform.OS === 'web'
-              ? 'Tip: long-press a circle to skip a day · press ? for keyboard shortcuts'
-              : 'Tip: long-press a circle to skip a day you can’t do'}
-          </Text>
+          <Text style={[styles.tip, { color: theme.muted }]}>Tip: press and hold a circle to skip a day you can’t do</Text>
         )}
       </ScrollView>
-      {help && <ShortcutsHelp theme={theme} onClose={() => setHelp(false)} />}
     </SafeAreaView>
   );
+}
+
+/** "finished", "not due today", or "hidden" when both settings hide habits. */
+function hiddenLabel(hidingFinished: boolean, showNotDue: boolean): string {
+  if (hidingFinished && !showNotDue) return 'hidden';
+  return hidingFinished ? 'finished' : 'not due today';
 }
 
 const styles = StyleSheet.create({
@@ -248,4 +257,7 @@ const styles = StyleSheet.create({
   footerLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
   footerText: { fontSize: 14, fontWeight: '600' },
   tip: { fontSize: 12, textAlign: 'center' },
+  reveal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 },
+  allClear: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 18, padding: 16 },
+  allClearText: { fontSize: 15, fontWeight: '600', flex: 1 },
 });

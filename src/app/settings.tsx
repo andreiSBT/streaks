@@ -1,25 +1,35 @@
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fileBackups, pickBackupFile, shareBackup } from '../backup';
-import { homeFallback } from '../components/HomeButton';
-import { ShortcutList } from '../components/ShortcutsHelp';
+import { useScreenHeader } from '../components/HomeButton';
 import { Toggle } from '../components/Toggle';
 import { Button, Row, Section, Segmented } from '../components/ui';
-import { tap } from '../haptics';
+import { hapticsSupported, tap } from '../haptics';
 import { desktop } from '../desktop';
 import { formatTime } from '../reminderPlan';
 import { ensurePermission, needsHomeScreen, reminderMode, remindersSupported, usePushStatus } from '../reminders';
-import { parseBackup, useStore, type Habit, type ThemeSetting } from '../store';
+import { parseBackup, useStore, type FinishedSetting, type Habit, type Settings, type ThemeSetting } from '../store';
 import { useTheme } from '../theme';
 
 const THEMES: { value: ThemeSetting; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
+];
+
+const FINISHED: { value: FinishedSetting; label: string }[] = [
+  { value: 'stay', label: 'Keep' },
+  { value: 'bottom', label: 'Bottom' },
+  { value: 'hide', label: 'Hide' },
+];
+
+const WEEK_STARTS: { value: 'mon' | 'sun'; label: string }[] = [
+  { value: 'mon', label: 'Monday' },
+  { value: 'sun', label: 'Sunday' },
 ];
 
 const DENIED =
@@ -78,6 +88,7 @@ export default function SettingsScreen() {
   const { habits, settings, setSettings, exportBackup, replaceAll, resetAll } = useStore();
   const { reminder } = settings;
   const pushStatus = usePushStatus();
+  const header = useScreenHeader(theme, 'Settings');
 
   const [status, setStatus] = useState<Status>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -92,6 +103,12 @@ export default function SettingsScreen() {
     const timer = setTimeout(() => setStatus(null), 4000);
     return () => clearTimeout(timer);
   }, [status]);
+
+  /** A plain on/off setting, with a tap of feedback. */
+  const flip = (key: 'showNotDue' | 'weekStrip' | 'celebrations' | 'haptics') => (value: boolean) => {
+    setSettings({ [key]: value } as Partial<Settings>);
+    tap();
+  };
 
   const updateReminder = async (next: typeof reminder) => {
     if (next.enabled && !(await ensurePermission())) {
@@ -128,7 +145,7 @@ export default function SettingsScreen() {
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
       keyboardShouldPersistTaps="handled"
     >
-      <Stack.Screen options={homeFallback(theme)} />
+      <Stack.Screen options={header} />
       {status && (
         <Text style={[styles.status, { color: status.tone === 'error' ? theme.danger : theme.text, borderColor: theme.border, backgroundColor: theme.card }]}>
           {status.text}
@@ -136,12 +153,66 @@ export default function SettingsScreen() {
       )}
 
       <Section title="Appearance" theme={theme}>
-        <Row label="Theme" theme={theme} last>
-          <Segmented options={THEMES} value={settings.theme} onChange={(t) => {
+        <Row label="Theme" theme={theme}>
+          <Segmented
+            options={THEMES}
+            value={settings.theme}
+            onChange={(t) => {
               tap();
               setSettings({ theme: t });
-            }} theme={theme} />
+            }}
+            theme={theme}
+          />
         </Row>
+        <Row label="Show the last 7 days" theme={theme} last>
+          <Toggle value={settings.weekStrip} onChange={flip('weekStrip')} theme={theme} label="Show the last 7 days on each habit" />
+        </Row>
+      </Section>
+
+      <Section
+        title="Home screen"
+        theme={theme}
+        footer="Not due today means a rest day, or a weekly habit that has already hit this week's target. Hidden habits are a tap away at the bottom of the list."
+      >
+        <Row label="Finished habits" theme={theme}>
+          <Segmented
+            options={FINISHED}
+            value={settings.finished}
+            onChange={(finished) => {
+              tap();
+              setSettings({ finished });
+            }}
+            theme={theme}
+          />
+        </Row>
+        <Row label="Show habits not due today" theme={theme} last>
+          <Toggle value={settings.showNotDue} onChange={flip('showNotDue')} theme={theme} label="Show habits not due today" />
+        </Row>
+      </Section>
+
+      <Section title="Calendar" theme={theme} footer="Used for weekly habits, calendars and charts.">
+        <Row label="Week starts on" theme={theme} last>
+          <Segmented
+            options={WEEK_STARTS}
+            value={settings.weekStart === 1 ? 'mon' : 'sun'}
+            onChange={(v) => {
+              tap();
+              setSettings({ weekStart: v === 'mon' ? 1 : 0 });
+            }}
+            theme={theme}
+          />
+        </Row>
+      </Section>
+
+      <Section title="Feedback" theme={theme}>
+        <Row label="Milestone celebrations" theme={theme} last={!hapticsSupported}>
+          <Toggle value={settings.celebrations} onChange={flip('celebrations')} theme={theme} label="Milestone celebrations" />
+        </Row>
+        {hapticsSupported && (
+          <Row label="Haptics" theme={theme} last>
+            <Toggle value={settings.haptics} onChange={flip('haptics')} theme={theme} label="Haptics" />
+          </Row>
+        )}
       </Section>
 
       <Section title="Reminders" theme={theme} footer={reminderFooter(pushStatus)}>
@@ -227,14 +298,6 @@ export default function SettingsScreen() {
           )}
         </View>
       </Section>
-
-      {Platform.OS === 'web' && (
-        <Section title="Keyboard shortcuts" theme={theme} footer="On the home screen. Numbers follow the order of your habits.">
-          <View style={styles.padded}>
-            <ShortcutList theme={theme} />
-          </View>
-        </Section>
-      )}
 
       <Section title="Danger zone" theme={theme}>
         <View style={styles.padded}>

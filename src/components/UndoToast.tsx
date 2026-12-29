@@ -2,28 +2,30 @@ import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { labelOf } from '../habitOps';
+import { nativeDriver } from '../animation';
 import { tap } from '../haptics';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 
 const VISIBLE_MS = 6000;
 
-/** "Deleted X · Undo" bar shown after a habit is deleted; fades away on its own. */
+/** "Deleted X · Undo" (or "Archived X") bar shown after either action; fades away on its own. */
 export function UndoToast() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { lastDeleted, undoRemove, dismissUndo } = useStore();
+  const { undoable, undo, dismissUndo } = useStore();
   const [opacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    if (!lastDeleted) return;
+    if (!undoable) return;
     opacity.setValue(0);
-    Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+    Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: nativeDriver }).start();
     const timer = setTimeout(dismissUndo, VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [lastDeleted, dismissUndo, opacity]);
+  }, [undoable, dismissUndo, opacity]);
 
-  if (!lastDeleted) return null;
+  if (!undoable) return null;
 
   return (
     <Animated.View
@@ -39,12 +41,12 @@ export function UndoToast() {
       ]}
     >
       <Text style={[styles.text, { color: theme.toastText }]} numberOfLines={1}>
-        Deleted “{lastDeleted.habit.name}”
+        {undoable.kind === 'delete' ? 'Deleted' : 'Archived'} “{labelOf(undoable.habit)}”
       </Text>
       <Pressable
         onPress={() => {
           tap();
-          undoRemove();
+          undo();
         }}
         hitSlop={10}
         accessibilityRole="button"

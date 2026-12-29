@@ -2,25 +2,32 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { tap } from '../haptics';
-import { COLORS } from '../store';
+import { COLORS, type NewHabit } from '../store';
 import type { Theme } from '../theme';
+import type { Schedule } from '../types';
 import { ColorPicker } from './ColorPicker';
 import { Icon } from './Icon';
+import { ScheduleEditor } from './ScheduleEditor';
+import { Stepper } from './ui';
 
 type Props = {
   theme: Theme;
   /** Colour to preselect, so new habits cycle through the palette. */
   nextColor: string;
-  onAdd: (name: string, color: string) => void;
-  /** Controlled by the parent so a keyboard shortcut can open it. */
+  onAdd: (habit: NewHabit) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
-/** A "New habit" button that expands into a name + colour form. */
+const DAILY: Schedule = { kind: 'daily' };
+
+/** A "New habit" button that expands into a name + colour form, with schedule and goal under "More options". */
 export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(nextColor);
+  const [more, setMore] = useState(false);
+  const [schedule, setSchedule] = useState<Schedule>(DAILY);
+  const [goal, setGoal] = useState(1);
   // Reset the colour each time the form opens (adjusting state during render, not in an effect).
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -32,12 +39,15 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
   const close = () => {
     onOpenChange(false);
     setName('');
+    setMore(false);
+    setSchedule(DAILY);
+    setGoal(1);
   };
 
   const submit = () => {
     if (!canAdd) return;
     tap();
-    onAdd(name, color);
+    onAdd({ name, color, schedule, goal });
     close();
   };
 
@@ -79,6 +89,31 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
           <Icon name="x" size={16} color={theme.muted} strokeWidth={2.4} />
         </Pressable>
       </View>
+      {more ? (
+        <View style={[styles.more, { borderColor: theme.border }]}>
+          <ScheduleEditor value={schedule} onChange={setSchedule} color={color} theme={theme} />
+          <View style={styles.goalRow}>
+            <Text style={[styles.goalLabel, { color: theme.text }]}>Times per day</Text>
+            <Stepper
+              value={goal}
+              min={1}
+              max={20}
+              onChange={(n) => {
+                tap();
+                setGoal(n);
+              }}
+              theme={theme}
+              format={(n) => (n === 1 ? 'Once' : `${n}×`)}
+              label="daily goal"
+            />
+          </View>
+        </View>
+      ) : (
+        <Pressable onPress={() => setMore(true)} accessibilityRole="button" hitSlop={6} style={styles.moreLink}>
+          <Text style={[styles.moreText, { color: theme.muted }]}>More options: schedule and daily goal</Text>
+          <Icon name="chevron-right" size={15} color={theme.muted} />
+        </Pressable>
+      )}
       <View style={styles.footer}>
         <ColorPicker value={color} onChange={setColor} theme={theme} />
         <Pressable
@@ -120,4 +155,9 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
   add: { borderRadius: 12, paddingHorizontal: 22, paddingVertical: 10 },
   addText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  moreLink: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
+  moreText: { fontSize: 14, fontWeight: '600' },
+  more: { gap: 14, borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 14 },
+  goalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  goalLabel: { fontSize: 16 },
 });

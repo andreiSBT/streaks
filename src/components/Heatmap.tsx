@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { fromKey, weekGrid } from '../dates';
+import { fromKey, weekdayOrder, weekGrid, weekStart } from '../dates';
 import { countOn, dayState, goalOf } from '../schedule';
 import type { Habit } from '../types';
 import { tap } from '../haptics';
@@ -11,10 +11,11 @@ import { Icon } from './Icon';
 const GAP = 4;
 const PAD = 14;
 const LABEL_W = 16;
-const ROW_LABELS = ['M', '', 'W', '', 'F', '', 'S'];
 
 type Props = {
   weeks: number;
+  /** The grid ends with the week containing this day (default: today). */
+  end?: string;
   habit: Habit;
   today: string;
   theme: Theme;
@@ -23,10 +24,15 @@ type Props = {
 };
 
 /** A weeks × 7 calendar that sizes its squares to fit the available width. */
-export function Heatmap({ weeks, habit, today, theme, onCycle }: Props) {
+export function Heatmap({ weeks, end, habit, today, theme, onCycle }: Props) {
   const color = habit.color;
   const [width, setWidth] = useState(0);
-  const grid = useMemo(() => weekGrid(weeks, today), [weeks, today]);
+  const last = end ?? today;
+  const first = weekStart();
+  // `first` is a dependency because weekGrid reads the week-start setting.
+  const grid = useMemo(() => weekGrid(weeks, last), [weeks, last, first]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Label every other row, e.g. M · W · F · S.
+  const rowLabels = weekdayOrder().map((d, i) => (i % 2 === 0 ? 'SMTWTFS'[d] : ''));
 
   const cell = width ? Math.max(10, Math.min(24, Math.floor((width - PAD * 2 - LABEL_W - GAP * weeks) / weeks))) : 18;
 
@@ -55,7 +61,7 @@ export function Heatmap({ weeks, habit, today, theme, onCycle }: Props) {
       </View>
       <View style={[styles.row, { gap: GAP }]}>
         <View style={[styles.column, { width: LABEL_W, gap: GAP }]}>
-          {ROW_LABELS.map((l, i) => (
+          {rowLabels.map((l, i) => (
             <Text key={i} style={[styles.rowLabel, { color: theme.muted, height: cell, lineHeight: cell }]}>
               {l}
             </Text>
