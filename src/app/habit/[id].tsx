@@ -1,0 +1,271 @@
+import { Link, Stack, router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ColorPicker } from '../../components/ColorPicker';
+import { Heatmap } from '../../components/Heatmap';
+import { homeFallback } from '../../components/HomeButton';
+import { Icon, type IconName } from '../../components/Icon';
+import { ScheduleEditor } from '../../components/ScheduleEditor';
+import { Button, Row, Section, Stepper } from '../../components/ui';
+import { tap } from '../../haptics';
+import { completionRate, formatStreak, milestonesFor, scheduleOf, streakOf, todayOf } from '../../schedule';
+import { useStore } from '../../store';
+import { useTheme, withAlpha, type Theme } from '../../theme';
+import { useToday } from '../../useToday';
+
+const WEEKS = 12;
+
+function goHome() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
+function NameField({ initial, onSave, theme }: { initial: string; onSave: (name: string) => void; theme: Theme }) {
+  const [name, setName] = useState(initial);
+  const save = () => {
+    const trimmed = name.trim();
+    if (trimmed && trimmed !== initial) onSave(trimmed);
+    else setName(initial);
+  };
+  return (
+    <TextInput
+      value={name}
+      onChangeText={setName}
+      onBlur={save}
+      onSubmitEditing={save}
+      maxLength={60}
+      returnKeyType="done"
+      accessibilityLabel="Habit name"
+      style={[styles.input, { color: theme.text, borderColor: theme.border }]}
+    />
+  );
+}
+
+function Stat({ icon, value, label, color, theme }: { icon?: IconName; value: string; label: string; color: string; theme: Theme }) {
+  return (
+    <View style={[styles.stat, { backgroundColor: theme.card, borderColor: theme.border }]}>
+      <View style={styles.statTop}>
+        <Text style={[styles.statValue, { color: theme.text }]}>{value}</Text>
+        {icon && (
+          <View style={[styles.statIcon, { backgroundColor: withAlpha(color, 0.14) }]}>
+            <Icon name={icon} size={15} color={color} filled={icon === 'flame'} strokeWidth={icon === 'flame' ? 1.5 : 2.2} />
+          </View>
+        )}
+      </View>
+      <Text style={[styles.statLabel, { color: theme.muted }]}>{label}</Text>
+    </View>
+  );
+}
+
+export default function HabitScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const today = useToday();
+  const { habits, cycle, edit, increment, decrement, toggleSkip, setArchived, remove } = useStore();
+  const habit = habits.find((h) => h.id === id);
+
+  if (!habit) {
+    return (
+      <View style={[styles.missing, { backgroundColor: theme.bg }]}>
+        <Stack.Screen options={{ title: 'Not found', ...homeFallback(theme) }} />
+        <Text style={[styles.missingText, { color: theme.muted }]}>{"This habit doesn't exist any more."}</Text>
+        <Link href="/" style={[styles.link, { color: theme.accent }]}>
+          Back to your habits
+        </Link>
+      </View>
+    );
+  }
+
+  const { current, best, unit } = streakOf(habit, today);
+  const rate = completionRate(habit, today);
+  const t = todayOf(habit, today);
+  const milestones = milestonesFor(unit);
+
+  return (
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+      <Stack.Screen options={{ title: habit.name, ...homeFallback(theme) }} />
+
+      {habit.archived && (
+        <View style={[styles.banner, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <Icon name="archive" size={18} color={theme.muted} />
+          <Text style={[styles.bannerText, { color: theme.text }]}>Archived. Hidden from your daily list.</Text>
+          <Button label="Restore" icon="restore" theme={theme} onPress={() => setArchived(habit.id, false)} />
+        </View>
+      )}
+
+      <View style={styles.stats}>
+        <Stat icon="flame" value={String(current)} label={`Current streak (${unit}s)`} color={habit.color} theme={theme} />
+        <Stat icon="award" value={String(best)} label={`Best streak (${unit}s)`} color={habit.color} theme={theme} />
+        <Stat value={String(habit.done.length)} label="Total check-ins" color={habit.color} theme={theme} />
+        <Stat value={`${Math.round(rate.rate * 100)}%`} label={rate.label} color={habit.color} theme={theme} />
+      </View>
+
+      {!habit.archived && (
+        <Section
+          title="Today"
+          theme={theme}
+          footer={t.skipped ? 'Skipped days pause your streak without breaking it.' : t.rest ? 'Today is a rest day for this habit.' : undefined}
+        >
+          {t.goal > 1 && (
+            <Row label={t.done ? 'Goal reached' : 'Progress'} theme={theme}>
+              <Stepper
+                value={t.count}
+                min={0}
+                max={t.goal}
+                onChange={(n) => {
+                  tap();
+                  if (n > t.count) increment(habit.id, today);
+                  else decrement(habit.id, today);
+                }}
+                theme={theme}
+                format={(n) => `${n} / ${t.goal}`}
+                label="today's count"
+              />
+            </Row>
+          )}
+          <Row label={t.skipped ? 'Skipped today' : 'Can’t do it today?'} theme={theme} last>
+            <Button
+              label={t.skipped ? 'Undo skip' : 'Skip today'}
+              icon={t.skipped ? 'restore' : 'minus'}
+              theme={theme}
+              onPress={() => {
+                tap();
+                toggleSkip(habit.id, today);
+              }}
+            />
+          </Row>
+        </Section>
+      )}
+
+      <Section title={`Last ${WEEKS} weeks`} theme={theme} footer="Tap a square to cycle it: done → skipped → empty.">
+        <Heatmap weeks={WEEKS} habit={habit} today={today} theme={theme} onCycle={(day) => cycle(habit.id, day)} />
+      </Section>
+
+      <Section title="Milestones" theme={theme} footer={`Earned by your best streak. Next: ${milestones.find((m) => m > best) ?? '—'} ${unit}s.`}>
+        <View style={[styles.padded, styles.milestones]}>
+          {milestones.map((m) => {
+            const earned = best >= m;
+            return (
+              <View
+                key={m}
+                style={styles.milestone}
+                accessibilityLabel={`${m}-${unit} streak ${earned ? 'earned' : 'not yet earned'}`}
+              >
+                <View
+                  style={[
+                    styles.medal,
+                    earned ? { backgroundColor: habit.color } : { backgroundColor: theme.empty, borderColor: theme.border, borderWidth: 1 },
+                  ]}
+                >
+                  <Icon name={earned ? 'award' : 'flame'} size={20} color={earned ? '#fff' : theme.muted} filled={!earned} strokeWidth={2.2} />
+                </View>
+                <Text style={[styles.medalLabel, { color: earned ? theme.text : theme.muted }]}>
+                  {formatStreak(m, unit)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </Section>
+
+      <Section title="Name and colour" theme={theme}>
+        <View style={styles.padded}>
+          {/* Keyed on the saved name so the field resets if the name changes elsewhere. */}
+          <NameField key={habit.name} initial={habit.name} onSave={(name) => edit(habit.id, { name })} theme={theme} />
+          <ColorPicker value={habit.color} onChange={(color) => edit(habit.id, { color })} theme={theme} />
+        </View>
+      </Section>
+
+      <Section title="Schedule" theme={theme}>
+        <View style={styles.padded}>
+          <ScheduleEditor value={scheduleOf(habit)} onChange={(schedule) => edit(habit.id, { schedule })} color={habit.color} theme={theme} />
+        </View>
+      </Section>
+
+      <Section
+        title="Daily goal"
+        theme={theme}
+        footer={
+          t.goal > 1
+            ? `Tap the circle on the home screen to count up; the day is done at ${t.goal}. Changing the goal keeps past days as they are.`
+            : 'Set a number to count up to each day, like 8 glasses of water.'
+        }
+      >
+        <Row label="Times per day" theme={theme} last>
+          <Stepper
+            value={t.goal}
+            min={1}
+            max={20}
+            onChange={(goal) => {
+              tap();
+              edit(habit.id, { goal });
+            }}
+            theme={theme}
+            format={(n) => (n === 1 ? 'Once' : `${n}×`)}
+            label="daily goal"
+          />
+        </Row>
+      </Section>
+
+      <View style={styles.actions}>
+        {!habit.archived && (
+          <Button
+            label="Archive"
+            icon="archive"
+            theme={theme}
+            onPress={() => {
+              tap();
+              setArchived(habit.id, true);
+              goHome();
+            }}
+            style={styles.flex}
+          />
+        )}
+        {/* No confirm step: an Undo bar appears for a few seconds. */}
+        <Button
+          label="Delete"
+          icon="trash"
+          theme={theme}
+          destructive
+          onPress={() => {
+            goHome();
+            remove(habit.id);
+          }}
+          style={styles.flex}
+        />
+      </View>
+      {!habit.archived && (
+        <Text style={[styles.hint, { color: theme.muted }]}>
+          Archiving hides a habit from your daily list but keeps its history, so you can bring it back later.
+        </Text>
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 20, gap: 24, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
+  bannerText: { flex: 1, fontSize: 14, fontWeight: '500' },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  stat: { flexGrow: 1, flexBasis: '45%', borderRadius: 16, borderWidth: 1, padding: 14, gap: 4 },
+  statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statValue: { fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
+  statIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  statLabel: { fontSize: 13, fontWeight: '500' },
+  padded: { padding: 14, gap: 14 },
+  milestones: { flexDirection: 'row', justifyContent: 'space-around' },
+  milestone: { alignItems: 'center', gap: 6 },
+  medal: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  medalLabel: { fontSize: 12, fontWeight: '600' },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16 },
+  actions: { flexDirection: 'row', gap: 10 },
+  flex: { flex: 1 },
+  hint: { fontSize: 13, lineHeight: 18, textAlign: 'center', marginTop: -12 },
+  missing: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
+  missingText: { fontSize: 16 },
+  link: { fontSize: 16, fontWeight: '600' },
+});

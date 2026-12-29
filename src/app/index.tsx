@@ -1,0 +1,251 @@
+import { Link, router } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { AddHabit, colorAfter } from '../components/AddHabit';
+import { HabitCard } from '../components/HabitCard';
+import { Icon, type IconName } from '../components/Icon';
+import { ShortcutsHelp } from '../components/ShortcutsHelp';
+import { fromKey, lastDays } from '../dates';
+import { success, tap } from '../haptics';
+import { todayOf } from '../schedule';
+import { COLORS, useStore } from '../store';
+import { useLayout, useTheme, withAlpha, type Theme } from '../theme';
+import { useShortcuts } from '../useShortcuts';
+import { useToday } from '../useToday';
+
+const STARTERS = ['Drink water', 'Read 10 pages', 'Walk 20 min', 'Meditate', 'Stretch', 'Journal'];
+
+function greeting(hour: number) {
+  if (hour < 5) return 'Still up?';
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function Progress({ done, total, theme }: { done: number; total: number; theme: Theme }) {
+  const [value] = useState(() => new Animated.Value(total ? done / total : 0));
+  useEffect(() => {
+    Animated.spring(value, { toValue: total ? done / total : 0, useNativeDriver: false, speed: 14, bounciness: 4 }).start();
+  }, [done, total, value]);
+
+  const allDone = total > 0 && done === total;
+  return (
+    <View style={styles.progress}>
+      <View style={styles.progressLabels}>
+        <Text style={[styles.progressText, { color: theme.text }]}>
+          {total === 0 ? 'Nothing due today' : allDone ? 'All done today' : `${done} of ${total} done today`}
+        </Text>
+        {allDone && <Icon name="flame" size={16} color={theme.accent} filled />}
+      </View>
+      <View style={[styles.progressTrack, { backgroundColor: theme.empty }]}>
+        <Animated.View
+          style={[
+            styles.progressFill,
+            {
+              backgroundColor: theme.accent,
+              width: value.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
+function EmptyState({ theme, onPick }: { theme: Theme; onPick: (name: string, color: string) => void }) {
+  return (
+    <View style={styles.empty}>
+      <View style={[styles.emptyIcon, { backgroundColor: withAlpha(COLORS[0], 0.12) }]}>
+        <Icon name="flame" size={34} color={theme.accent} filled />
+      </View>
+      <Text style={[styles.emptyTitle, { color: theme.text }]}>Start your first streak</Text>
+      <Text style={[styles.emptyText, { color: theme.muted }]}>
+        Pick a habit to track, or create your own. Tick it off each day you do it and watch the streak grow.
+      </Text>
+      <View style={styles.chips}>
+        {STARTERS.map((name, i) => (
+          <Pressable
+            key={name}
+            onPress={() => {
+              tap();
+              onPick(name, COLORS[i % COLORS.length]);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${name}`}
+            style={({ pressed }) => [
+              styles.chip,
+              { borderColor: theme.border, backgroundColor: theme.card, opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <View style={[styles.chipDot, { backgroundColor: COLORS[i % COLORS.length] }]} />
+            <Text style={[styles.chipText, { color: theme.text }]}>{name}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function HeaderButton({ href, icon, label, theme }: { href: '/settings' | '/insights'; icon: IconName; label: string; theme: Theme }) {
+  return (
+    <Link href={href} asChild>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={label}
+        hitSlop={8}
+        style={StyleSheet.flatten([styles.iconButton, { backgroundColor: theme.card, borderColor: theme.border }])}
+      >
+        <Icon name={icon} size={19} color={theme.text} />
+      </Pressable>
+    </Link>
+  );
+}
+
+function FooterLink({ href, icon, label, theme }: { href: '/reorder' | '/archived'; icon: IconName; label: string; theme: Theme }) {
+  return (
+    <Link href={href} asChild>
+      <Pressable accessibilityRole="link" hitSlop={6} style={styles.footerLink}>
+        <Icon name={icon} size={16} color={theme.muted} />
+        <Text style={[styles.footerText, { color: theme.muted }]}>{label}</Text>
+      </Pressable>
+    </Link>
+  );
+}
+
+export default function Home() {
+  const theme = useTheme();
+  const { wide, maxWidth } = useLayout();
+  // Number badges for keyboard shortcuts only where a keyboard is likely.
+  const { width } = useWindowDimensions();
+  const showKeys = Platform.OS === 'web' && width >= 700;
+  const today = useToday();
+  const days = useMemo(() => lastDays(7, today), [today]);
+  const { active, archived, add, increment, decrement, toggle, toggleSkip } = useStore();
+  const [adding, setAdding] = useState(false);
+  const [help, setHelp] = useState(false);
+
+  const states = active.map((h) => todayOf(h, today));
+  const due = states.filter((s) => s.due).length;
+  const doneToday = states.filter((s) => s.due && s.done).length;
+  const dateLabel = fromKey(today).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+
+  const shortcutHandlers: Record<string, () => void> = {
+    n: () => setAdding(true),
+    i: () => router.push('/insights'),
+    ',': () => router.push('/settings'),
+    '?': () => setHelp((v) => !v),
+    escape: () => {
+      setHelp(false);
+      setAdding(false);
+    },
+  };
+  active.slice(0, 9).forEach((h, i) => {
+    shortcutHandlers[String(i + 1)] = () => {
+      const t = todayOf(h, today);
+      if (!t.done && t.count + 1 >= t.goal) success();
+      increment(h.id, today);
+    };
+  });
+  useShortcuts(shortcutHandlers);
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
+      <ScrollView contentContainerStyle={[styles.content, { maxWidth }]} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={[styles.date, { color: theme.muted }]} numberOfLines={1}>
+              {greeting(new Date().getHours())} · {dateLabel}
+            </Text>
+            <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
+              Streaks
+            </Text>
+          </View>
+          {active.length > 0 && <HeaderButton href="/insights" icon="chart" label="Insights" theme={theme} />}
+          <HeaderButton href="/settings" icon="settings" label="Settings" theme={theme} />
+        </View>
+
+        {active.length > 0 && <Progress done={doneToday} total={due} theme={theme} />}
+
+        {active.length === 0 ? (
+          <EmptyState theme={theme} onPick={add} />
+        ) : (
+          <View style={[styles.list, wide && styles.grid]}>
+            {active.map((habit, i) => (
+              <HabitCard
+                key={habit.id}
+                habit={habit}
+                days={days}
+                today={today}
+                theme={theme}
+                shortcut={showKeys && i < 9 ? i + 1 : undefined}
+                onCheck={() => increment(habit.id, today)}
+                onDecrement={() => decrement(habit.id, today)}
+                onToggleSkip={() => toggleSkip(habit.id, today)}
+                onDayPress={(day) => toggle(habit.id, day)}
+                style={wide ? styles.gridItem : undefined}
+              />
+            ))}
+          </View>
+        )}
+
+        <AddHabit
+          theme={theme}
+          nextColor={colorAfter(active.at(-1)?.color)}
+          onAdd={add}
+          open={adding}
+          onOpenChange={setAdding}
+        />
+
+        {(active.length > 1 || archived.length > 0) && (
+          <View style={styles.footer}>
+            {active.length > 1 && <FooterLink href="/reorder" icon="grip" label="Reorder" theme={theme} />}
+            {archived.length > 0 && (
+              <FooterLink href="/archived" icon="archive" label={`Archived (${archived.length})`} theme={theme} />
+            )}
+          </View>
+        )}
+
+        {active.length > 0 && (
+          <Text style={[styles.tip, { color: theme.muted }]}>
+            {Platform.OS === 'web'
+              ? 'Tip: long-press a circle to skip a day · press ? for keyboard shortcuts'
+              : 'Tip: long-press a circle to skip a day you can’t do'}
+          </Text>
+        )}
+      </ScrollView>
+      {help && <ShortcutsHelp theme={theme} onClose={() => setHelp(false)} />}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1 },
+  content: { padding: 20, paddingBottom: 48, gap: 16, width: '100%', alignSelf: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  headerText: { flex: 1, gap: 2 },
+  date: { fontSize: 14, fontWeight: '500' },
+  title: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
+  iconButton: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  progress: { gap: 8 },
+  progressLabels: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  progressText: { fontSize: 15, fontWeight: '600' },
+  progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4 },
+  list: { gap: 14 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  gridItem: { flexBasis: '48%', flexGrow: 1 },
+  empty: { alignItems: 'center', gap: 10, paddingVertical: 28, paddingHorizontal: 8 },
+  emptyIcon: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  emptyTitle: { fontSize: 22, fontWeight: '700' },
+  emptyText: { fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 380 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  chipDot: { width: 10, height: 10, borderRadius: 5 },
+  chipText: { fontSize: 14, fontWeight: '600' },
+  footer: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
+  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
+  footerText: { fontSize: 14, fontWeight: '600' },
+  tip: { fontSize: 12, textAlign: 'center' },
+});

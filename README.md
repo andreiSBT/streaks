@@ -1,0 +1,60 @@
+# Streaks
+
+A small habit tracker. Add habits, tick them off each day, and keep your streaks going. One Expo / React Native codebase runs on iOS, Android, the web and the desktop (Electron).
+
+Data is stored on the device (AsyncStorage, or localStorage on web and desktop). There is no account and no server.
+
+## Run it
+
+```bash
+npm install
+npm start            # Expo dev server: press i (iOS), a (Android) or w (web), or scan the QR code with Expo Go
+npm run web          # web in the browser
+npm run desktop      # builds the web export, then opens it in Electron
+npm run desktop:dev  # Electron pointed at a running dev server (`npm run web` first) for live reload
+```
+
+## Checks
+
+```bash
+npm test             # streak, schedule, history and insights logic (node:test)
+npm run typecheck
+npx expo lint
+```
+
+## Features
+
+- **Schedules:** every day, chosen weekdays (other days are rest days), or N times a week (streaks count weeks).
+- **Skip days:** long-press a habit's circle, or use "Skip today", to pause a streak without breaking it.
+- **Count goals:** e.g. 8 glasses of water; tap to count up, the day completes at the goal.
+- **Milestones:** a celebration at 7, 30, 100 and 365 days (4, 12, 26, 52 weeks), plus badges on each habit.
+- **Archive:** hide a habit from the daily list but keep its history; restore any time.
+- **Insights:** weekly completion trend, best day of the week, and a per-habit table.
+- **Reorder:** drag habits by their handle (or use the arrow buttons).
+- **Keyboard shortcuts (web/desktop):** 1–9 tick habits, N new habit, I insights, `,` settings, ? help, Esc back.
+- Plus: 12-week calendar per habit, personal-best badges, undo after delete, themes, daily reminder, backup export/import.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `src/app/` | Expo Router screens: `index` (home), `habit/[id]` (details), `insights`, `reorder`, `archived`, `settings`, `_layout` (navigation, celebration, undo bar) |
+| `src/store.tsx` | Shared state, persistence, backup import/export |
+| `src/types.ts` | `Habit` and `Schedule` types |
+| `src/schedule.ts` | Streaks, completion, milestones and "today" state, respecting schedules, goals and skips |
+| `src/habitOps.ts` | Pure edits to a habit's history (tick, count, skip) and data validation |
+| `src/insights.ts` | Aggregates for the Insights screen |
+| `src/dates.ts` | Day keys and calendar helpers |
+| `src/reminders.ts` | Daily reminder: scheduled on iOS/Android, in-app timer on web/desktop |
+| `src/useShortcuts.ts` | Keyboard shortcuts (web/desktop) |
+| `src/backup.ts` | Export and import: files on web and desktop, share sheet or paste on mobile |
+| `src/components/` | `HabitCard`, `Heatmap`, `BarChart`, `ScheduleEditor`, `Celebration`, `Toggle`, `Icon`, and shared `ui` pieces |
+| `src/haptics.ts` | Tap and success haptics (native only) |
+| `src/theme.ts` | Light and dark palettes, chosen by the theme setting |
+| `desktop/main.cjs` | Electron shell; serves `dist/` through an `app://` protocol |
+
+## Shipping
+
+- **Mobile:** `npx eas-cli@latest build` (set the real `bundleIdentifier` / `package` in `app.json` first; they are placeholders now).
+- **Web:** `npm run build:web`, then deploy `dist/` to any static host.
+- **Desktop installers:** add a packager such as electron-builder or Electron Forge to make `.dmg` / `.exe` files.

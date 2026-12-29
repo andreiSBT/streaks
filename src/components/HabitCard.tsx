@@ -1,0 +1,224 @@
+import { Link } from 'expo-router';
+import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+
+import { fromKey, weekdayLetter } from '../dates';
+import { success, tap } from '../haptics';
+import { countOn, dayState, formatStreak, streakOf, todayOf } from '../schedule';
+import type { Habit } from '../store';
+import { withAlpha, type Theme } from '../theme';
+import { Icon } from './Icon';
+import { ProgressRing } from './ProgressRing';
+
+type Props = {
+  habit: Habit;
+  days: string[];
+  today: string;
+  theme: Theme;
+  /** +1 toward today's goal (a plain tick when the goal is 1). */
+  onCheck: () => void;
+  onDecrement: () => void;
+  onToggleSkip: () => void;
+  /** Tap on a day dot: done ⇄ not done. */
+  onDayPress: (day: string) => void;
+  /** Keyboard shortcut number shown on desktop/web (1–9). */
+  shortcut?: number;
+  style?: StyleProp<ViewStyle>;
+};
+
+const CHECK = 42;
+
+export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onToggleSkip, onDayPress, shortcut, style }: Props) {
+  const t = todayOf(habit, today);
+  const { current, best, unit } = streakOf(habit, today);
+  const personalBest = current >= 3 && current === best;
+  const counting = t.goal > 1;
+  const dim = (t.rest || t.skipped) && !t.done;
+
+  const check = () => {
+    if (t.done || t.count + 1 < t.goal) tap();
+    else success();
+    onCheck();
+  };
+
+  let status: string;
+  if (t.skipped) status = 'Skipped today';
+  else if (t.week) status = `${t.week.done} of ${t.week.target} this week`;
+  else if (t.rest && !t.done) status = 'Rest day';
+  else if (current > 0) status = formatStreak(current, unit);
+  else status = habit.done.length > 0 ? 'Start a new streak today' : 'Not started yet';
+  const showFlame = !t.skipped && !(t.rest && !t.done) && current > 0 && !t.week;
+
+  return (
+    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }, style]}>
+      <View style={styles.header}>
+        <View style={styles.checkWrap}>
+          <Pressable
+            onPress={check}
+            onLongPress={() => {
+              tap();
+              onToggleSkip();
+            }}
+            delayLongPress={450}
+            hitSlop={6}
+            accessibilityRole={counting ? 'button' : 'checkbox'}
+            aria-checked={counting ? undefined : t.done}
+            accessibilityLabel={
+              counting ? `${habit.name}: ${t.count} of ${t.goal} today. Add one.` : `Mark ${habit.name} done today`
+            }
+            accessibilityHint="Long press to skip today"
+            style={({ pressed }) => [
+              styles.check,
+              {
+                borderColor: counting ? 'transparent' : t.skipped ? theme.muted : habit.color,
+                borderWidth: counting ? 0 : 2,
+                backgroundColor: t.done ? habit.color : withAlpha(habit.color, dim ? 0.04 : 0.08),
+                opacity: dim ? 0.55 : 1,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            {counting && !t.done && (
+              <ProgressRing size={CHECK} stroke={3.5} progress={t.count / t.goal} color={habit.color} track={withAlpha(habit.color, 0.22)} />
+            )}
+            {t.done ? (
+              <Icon name="check" size={20} color="#fff" strokeWidth={3} />
+            ) : t.skipped ? (
+              <Icon name="minus" size={18} color={theme.muted} strokeWidth={2.6} />
+            ) : counting ? (
+              <Text style={[styles.count, { color: theme.text }]}>{t.count}</Text>
+            ) : null}
+          </Pressable>
+          {counting && t.count > 0 && !t.done && (
+            <Pressable
+              onPress={() => {
+                tap();
+                onDecrement();
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove one from ${habit.name}`}
+              style={[styles.minus, { backgroundColor: theme.card, borderColor: theme.border }]}
+            >
+              <Icon name="minus" size={11} color={theme.muted} strokeWidth={3} />
+            </Pressable>
+          )}
+        </View>
+
+        <Link href={{ pathname: '/habit/[id]', params: { id: habit.id } }} asChild>
+          <Pressable style={styles.titleBlock} accessibilityRole="link" accessibilityLabel={`Open ${habit.name}`}>
+            <View style={styles.titleText}>
+              <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+                {habit.name}
+              </Text>
+              <View style={styles.metaRow}>
+                {showFlame && <Icon name="flame" size={14} color={habit.color} filled />}
+                <Text style={[styles.meta, { color: showFlame ? theme.text : theme.muted }]}>{status}</Text>
+                {counting && !t.skipped && <Text style={[styles.meta, { color: theme.muted }]}>· {t.count}/{t.goal} today</Text>}
+                {personalBest && !t.skipped ? (
+                  <View style={[styles.badge, { backgroundColor: withAlpha(habit.color, 0.14) }]}>
+                    <Icon name="award" size={12} color={habit.color} strokeWidth={2.4} />
+                    <Text style={[styles.badgeText, { color: habit.color }]}>Personal best</Text>
+                  </View>
+                ) : best > 0 && !counting && !t.week ? (
+                  <Text style={[styles.meta, { color: theme.muted }]}>· best {best}</Text>
+                ) : null}
+              </View>
+            </View>
+            {shortcut && Platform.OS === 'web' ? (
+              <Text style={[styles.kbd, { color: theme.muted, borderColor: theme.border }]} accessibilityElementsHidden>
+                {shortcut}
+              </Text>
+            ) : null}
+            <Icon name="chevron-right" size={20} color={theme.muted} />
+          </Pressable>
+        </Link>
+      </View>
+
+      <View style={styles.week}>
+        {days.map((day) => {
+          const state = dayState(habit, day);
+          const isToday = day === today;
+          const date = fromKey(day);
+          const fraction = state === 'partial' ? countOn(habit, day) / Math.max(1, habit.goal ?? 1) : 0;
+          const bg =
+            state === 'done'
+              ? habit.color
+              : state === 'partial'
+                ? withAlpha(habit.color, 0.2 + fraction * 0.5)
+                : state === 'rest'
+                  ? 'transparent'
+                  : theme.empty;
+          return (
+            <Pressable
+              key={day}
+              onPress={() => {
+                tap();
+                onDayPress(day);
+              }}
+              accessibilityRole="checkbox"
+              accessibilityLabel={`${habit.name} on ${date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? ', skipped' : state === 'rest' ? ', rest day' : ''}`}
+              aria-checked={state === 'done'}
+              style={({ pressed }) => [styles.dayCol, pressed && styles.pressed]}
+            >
+              <Text style={[styles.dayLetter, { color: isToday ? theme.text : theme.muted }]}>{weekdayLetter(day)}</Text>
+              <View
+                style={[
+                  styles.dot,
+                  { backgroundColor: bg },
+                  state === 'rest' && { borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed' },
+                  isToday && state !== 'done' && { borderWidth: 2, borderColor: habit.color, borderStyle: 'solid' },
+                ]}
+              >
+                {state === 'skipped' ? (
+                  <Icon name="minus" size={14} color={theme.muted} strokeWidth={2.6} />
+                ) : (
+                  <Text
+                    style={[
+                      styles.dayNumber,
+                      { color: state === 'done' ? '#fff' : isToday ? theme.text : theme.muted, opacity: state === 'rest' ? 0.6 : 1 },
+                    ]}
+                  >
+                    {date.getDate()}
+                  </Text>
+                )}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderRadius: 18, borderWidth: 1, padding: 16, gap: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  checkWrap: { width: CHECK, height: CHECK },
+  check: { width: CHECK, height: CHECK, borderRadius: CHECK / 2, alignItems: 'center', justifyContent: 'center' },
+  count: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  minus: {
+    position: 'absolute',
+    right: -6,
+    bottom: -6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { transform: [{ scale: 0.92 }], opacity: 0.85 },
+  titleBlock: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  titleText: { flex: 1, gap: 4 },
+  name: { fontSize: 17, fontWeight: '600' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
+  meta: { fontSize: 13, fontWeight: '500' },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, marginLeft: 2 },
+  badgeText: { fontSize: 11, fontWeight: '700' },
+  kbd: { fontSize: 11, fontWeight: '700', borderWidth: 1, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
+  week: { flexDirection: 'row', justifyContent: 'space-between' },
+  dayCol: { alignItems: 'center', gap: 6, flex: 1 },
+  dayLetter: { fontSize: 11, fontWeight: '600' },
+  dot: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  dayNumber: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+});

@@ -1,0 +1,27 @@
+/** How often a habit is meant to happen. */
+export type Schedule =
+  | { kind: 'daily' }
+  /** Specific weekdays; 0 = Sunday … 6 = Saturday. Other days are rest days. */
+  | { kind: 'weekdays'; days: number[] }
+  /** A number of times per Monday–Sunday week, on any days. */
+  | { kind: 'weekly'; times: number };
+
+export type Habit = {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: number;
+  /** Day keys ("YYYY-MM-DD") on which the habit was completed (reached its goal). */
+  done: string[];
+  /** Optional fields below were added later; older data simply lacks them. */
+  schedule?: Schedule;
+  /** Times per day needed to complete the day. 1 = a simple tick. */
+  goal?: number;
+  /** Partial progress toward `goal` on days not yet completed. */
+  counts?: Record<string, number>;
+  /** Days marked as skipped (sick, travelling): they neither count nor break a streak. */
+  skips?: string[];
+  archived?: boolean;
+  /** Streak milestones already celebrated, so each one shows only once. */
+  celebrated?: number[];
+};
