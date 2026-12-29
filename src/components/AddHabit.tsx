@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { tap } from '../haptics';
+import { enter, exit, layout } from '../motion';
 import { COLORS, type NewHabit } from '../store';
 import type { Theme } from '../theme';
 import type { Schedule } from '../types';
 import { ColorPicker } from './ColorPicker';
 import { Icon } from './Icon';
 import { ScheduleEditor } from './ScheduleEditor';
-import { Stepper } from './ui';
+import { Stepper, type PressState } from './ui';
 
 type Props = {
   theme: Theme;
@@ -53,19 +55,24 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
 
   if (!open) {
     return (
-      <Pressable
-        onPress={() => onOpenChange(true)}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.collapsed, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
-      >
-        <Icon name="plus" size={18} color={theme.muted} />
-        <Text style={[styles.collapsedText, { color: theme.muted }]}>New habit</Text>
-      </Pressable>
+      <Animated.View key="button" entering={enter} exiting={exit}>
+        <Pressable
+          onPress={() => onOpenChange(true)}
+          accessibilityRole="button"
+          style={({ pressed, hovered }: PressState) => [
+            styles.collapsed,
+            { borderColor: hovered ? theme.muted : theme.border, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Icon name="plus" size={18} color={theme.muted} />
+          <Text style={[styles.collapsedText, { color: theme.muted }]}>New habit</Text>
+        </Pressable>
+      </Animated.View>
     );
   }
 
   return (
-    <View style={[styles.box, { backgroundColor: theme.card, borderColor: theme.border }]}>
+    <Animated.View key="form" entering={enter} exiting={exit} layout={layout} style={[styles.box, { backgroundColor: theme.card, borderColor: theme.border }]}>
       <View style={styles.row}>
         <TextInput
           autoFocus
@@ -90,7 +97,7 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
         </Pressable>
       </View>
       {more ? (
-        <View style={[styles.more, { borderColor: theme.border }]}>
+        <Animated.View entering={enter} layout={layout} style={[styles.more, { borderColor: theme.border }]}>
           <ScheduleEditor value={schedule} onChange={setSchedule} color={color} theme={theme} />
           <View style={styles.goalRow}>
             <Text style={[styles.goalLabel, { color: theme.text }]}>Times per day</Text>
@@ -107,14 +114,14 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
               label="daily goal"
             />
           </View>
-        </View>
+        </Animated.View>
       ) : (
         <Pressable onPress={() => setMore(true)} accessibilityRole="button" hitSlop={6} style={styles.moreLink}>
           <Text style={[styles.moreText, { color: theme.muted }]}>More options: schedule and daily goal</Text>
           <Icon name="chevron-right" size={15} color={theme.muted} />
         </Pressable>
       )}
-      <View style={styles.footer}>
+      <Animated.View layout={layout} style={styles.footer}>
         <ColorPicker value={color} onChange={setColor} theme={theme} />
         <Pressable
           onPress={submit}
@@ -125,8 +132,8 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
         >
           <Text style={styles.addText}>Add</Text>
         </Pressable>
-      </View>
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 }
 

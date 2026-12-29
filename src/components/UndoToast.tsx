@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text } from 'react-native';
+import { useEffect } from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { labelOf } from '../habitOps';
-import { nativeDriver } from '../animation';
+import { riseIn, sinkOut } from '../motion';
 import { tap } from '../haptics';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
@@ -15,30 +16,22 @@ export function UndoToast() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { undoable, undo, dismissUndo } = useStore();
-  const [opacity] = useState(() => new Animated.Value(0));
-
   useEffect(() => {
     if (!undoable) return;
-    opacity.setValue(0);
-    Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: nativeDriver }).start();
     const timer = setTimeout(dismissUndo, VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [undoable, dismissUndo, opacity]);
+  }, [undoable, dismissUndo]);
 
   if (!undoable) return null;
 
   return (
+    // Keyed so a second delete or archive replaces the bar with a fresh one.
     <Animated.View
+      key={`${undoable.kind}-${undoable.habit.id}`}
+      entering={riseIn}
+      exiting={sinkOut}
       accessibilityLiveRegion="polite"
-      style={[
-        styles.toast,
-        {
-          backgroundColor: theme.toast,
-          bottom: insets.bottom + 20,
-          opacity,
-          transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }],
-        },
-      ]}
+      style={[styles.toast, { backgroundColor: theme.toast, bottom: insets.bottom + 20 }]}
     >
       <Text style={[styles.text, { color: theme.toastText }]} numberOfLines={1}>
         {undoable.kind === 'delete' ? 'Deleted' : 'Archived'} “{labelOf(undoable.habit)}”

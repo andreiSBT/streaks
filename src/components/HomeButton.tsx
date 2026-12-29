@@ -4,19 +4,20 @@ import { Platform, Pressable } from 'react-native';
 
 import type { Theme } from '../theme';
 import { Icon } from './Icon';
+import type { PressState } from './ui';
 
 /**
- * Header back button for screens opened directly (a deep link or a page
- * reload on the web), where there's no history to go back through.
+ * Header back button: goes back, or home for screens opened directly (a deep
+ * link or a page reload on the web) where there's no history to go back through.
  */
-export function HomeButton({ theme }: { theme: Theme }) {
+export function HomeButton({ theme, canGoBack = false }: { theme: Theme; canGoBack?: boolean }) {
   return (
     <Pressable
-      onPress={() => router.replace('/')}
+      onPress={() => (canGoBack ? router.back() : router.replace('/'))}
       accessibilityRole="button"
-      accessibilityLabel="Back to habits"
+      accessibilityLabel={canGoBack ? 'Back' : 'Back to habits'}
       hitSlop={10}
-      style={{ paddingRight: 8 }}
+      style={({ hovered }: PressState) => ({ paddingRight: 8, opacity: hovered ? 0.6 : 1 })}
     >
       <Icon name="chevron-left" size={26} color={theme.text} />
     </Pressable>
@@ -34,10 +35,13 @@ export function useTabTitle(title?: string) {
 
 /**
  * Header options for an inner screen: its title, plus a HomeButton when
- * there's nothing to go back to. Also names the browser tab.
+ * there's nothing to go back to. On the web the same chevron is used for
+ * going back too, so the button looks the same however the screen was
+ * reached. Also names the browser tab.
  */
 export function useScreenHeader(theme: Theme, title: string) {
   const canGoBack = useCanGoBack();
   useTabTitle(title);
-  return canGoBack ? { title } : { title, headerLeft: () => <HomeButton theme={theme} /> };
+  if (canGoBack && Platform.OS !== 'web') return { title };
+  return { title, headerLeft: () => <HomeButton theme={theme} canGoBack={canGoBack} /> };
 }

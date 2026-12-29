@@ -1,15 +1,18 @@
 import { Link } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Reanimated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AddHabit, colorAfter } from '../components/AddHabit';
 import { useTabTitle } from '../components/HomeButton';
 import { HabitCard } from '../components/HabitCard';
 import { Icon, type IconName } from '../components/Icon';
+import type { PressState } from '../components/ui';
 import { fromKey, lastDays } from '../dates';
 import { tap } from '../haptics';
 import { arrangeHome } from '../homeList';
+import { enter, exit, layout } from '../motion';
 import { todayOf } from '../schedule';
 import { COLORS, useStore, type NewHabit } from '../store';
 import { useLayout, useTheme, withAlpha, type Theme } from '../theme';
@@ -95,7 +98,10 @@ function HeaderButton({ href, icon, label, theme }: { href: '/settings' | '/insi
         accessibilityRole="link"
         accessibilityLabel={label}
         hitSlop={8}
-        style={StyleSheet.flatten([styles.iconButton, { backgroundColor: theme.card, borderColor: theme.border }])}
+        style={({ pressed, hovered }: PressState) => [
+          styles.iconButton,
+          { backgroundColor: theme.card, borderColor: hovered ? theme.muted : theme.border, opacity: pressed ? 0.7 : 1 },
+        ]}
       >
         <Icon name={icon} size={19} color={theme.text} />
       </Pressable>
@@ -106,7 +112,7 @@ function HeaderButton({ href, icon, label, theme }: { href: '/settings' | '/insi
 function FooterLink({ href, icon, label, theme }: { href: '/reorder' | '/archived'; icon: IconName; label: string; theme: Theme }) {
   return (
     <Link href={href} asChild>
-      <Pressable accessibilityRole="link" hitSlop={6} style={styles.footerLink}>
+      <Pressable accessibilityRole="link" hitSlop={6} style={({ hovered }: PressState) => [styles.footerLink, { opacity: hovered ? 0.7 : 1 }]}>
         <Icon name={icon} size={16} color={theme.muted} />
         <Text style={[styles.footerText, { color: theme.muted }]}>{label}</Text>
       </Pressable>
@@ -148,24 +154,36 @@ export default function Home() {
           <HeaderButton href="/settings" icon="settings" label="Settings" theme={theme} />
         </View>
 
-        {active.length > 0 && <Progress done={doneToday} total={due} theme={theme} />}
+        {active.length > 0 && (
+          <Reanimated.View entering={enter} exiting={exit} layout={layout}>
+            <Progress done={doneToday} total={due} theme={theme} />
+          </Reanimated.View>
+        )}
 
         {active.length === 0 ? (
-          <EmptyState theme={theme} onPick={add} />
+          <Reanimated.View entering={enter} exiting={exit}>
+            <EmptyState theme={theme} onPick={add} />
+          </Reanimated.View>
         ) : (
           <>
             {list.length === 0 && (
-              <View style={[styles.allClear, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <Reanimated.View
+                entering={enter}
+                exiting={exit}
+                layout={layout}
+                style={[styles.allClear, { backgroundColor: theme.card, borderColor: theme.border }]}
+              >
                 <Icon name="flame" size={22} color={theme.accent} filled />
                 <Text style={[styles.allClearText, { color: theme.text }]}>
                   {due > 0 && doneToday === due ? 'All done for today. Nice work!' : 'Nothing left to do today.'}
                 </Text>
-              </View>
+              </Reanimated.View>
             )}
-            <View style={[styles.list, wide && styles.grid]}>
+            <Reanimated.View layout={layout} style={[styles.list, wide && styles.grid]}>
               {list.map((habit) => (
+                // Cards fade in and out as they're added or hidden, and slide when the order changes.
+                <Reanimated.View key={habit.id} entering={enter} exiting={exit} layout={layout} style={wide ? styles.gridItem : undefined}>
                 <HabitCard
-                  key={habit.id}
                   habit={habit}
                   days={days}
                   today={today}
@@ -175,11 +193,12 @@ export default function Home() {
                   onDecrement={() => decrement(habit.id, today)}
                   onToggleSkip={() => toggleSkip(habit.id, today)}
                   onDayPress={(day) => toggle(habit.id, day)}
-                  style={wide ? styles.gridItem : undefined}
                 />
+                </Reanimated.View>
               ))}
-            </View>
+            </Reanimated.View>
             {hidden.length > 0 && (
+              <Reanimated.View entering={enter} exiting={exit} layout={layout}>
               <Pressable
                 onPress={() => {
                   tap();
@@ -194,29 +213,34 @@ export default function Home() {
                   {revealed ? 'Hide' : 'Show'} {hidden.length} {hiddenLabel(settings.finished === 'hide', settings.showNotDue)}
                 </Text>
               </Pressable>
+              </Reanimated.View>
             )}
           </>
         )}
 
-        <AddHabit
-          theme={theme}
-          nextColor={colorAfter(active.at(-1)?.color)}
-          onAdd={add}
-          open={adding}
-          onOpenChange={setAdding}
-        />
+        <Reanimated.View layout={layout}>
+          <AddHabit
+            theme={theme}
+            nextColor={colorAfter(active.at(-1)?.color)}
+            onAdd={add}
+            open={adding}
+            onOpenChange={setAdding}
+          />
+        </Reanimated.View>
 
         {(active.length > 1 || archived.length > 0) && (
-          <View style={styles.footer}>
+          <Reanimated.View entering={enter} exiting={exit} layout={layout} style={styles.footer}>
             {active.length > 1 && <FooterLink href="/reorder" icon="grip" label="Reorder" theme={theme} />}
             {archived.length > 0 && (
               <FooterLink href="/archived" icon="archive" label={`Archived (${archived.length})`} theme={theme} />
             )}
-          </View>
+          </Reanimated.View>
         )}
 
         {active.length > 0 && (
-          <Text style={[styles.tip, { color: theme.muted }]}>Tip: press and hold a circle to skip a day you can’t do</Text>
+          <Reanimated.Text entering={enter} exiting={exit} layout={layout} style={[styles.tip, { color: theme.muted }]}>
+            Tip: press and hold a circle to skip a day you can’t do
+          </Reanimated.Text>
         )}
       </ScrollView>
     </SafeAreaView>

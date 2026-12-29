@@ -1,8 +1,11 @@
 import { Link } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { fromKey, weekdayLetter } from '../dates';
 import { labelOf } from '../habitOps';
+import { enter, exit } from '../motion';
 import { success, tap } from '../haptics';
 import { countOn, dayState, formatStreak, streakOf, todayOf } from '../schedule';
 import type { Habit } from '../store';
@@ -28,12 +31,28 @@ type Props = {
 
 const CHECK = 42;
 
+/** A quick grow-and-settle on the tick circle: bigger for completing the day, smaller for each count. */
+function usePop(done: boolean, count: number) {
+  const scale = useSharedValue(1);
+  const last = useRef({ done, count });
+  useEffect(() => {
+    const prev = last.current;
+    last.current = { done, count };
+    const completed = done && !prev.done;
+    const counted = !done && count > prev.count;
+    if (!completed && !counted) return;
+    scale.set(withSequence(withTiming(completed ? 1.16 : 1.08, { duration: 110 }), withTiming(1, { duration: 180 })));
+  }, [done, count, scale]);
+  return useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+}
+
 export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onToggleSkip, onDayPress, showWeek = true, style }: Props) {
   const t = todayOf(habit, today);
   const { current, best, unit } = streakOf(habit, today);
   const personalBest = current >= 3 && current === best;
   const counting = t.goal > 1;
   const dim = (t.rest || t.skipped) && !t.done;
+  const pop = usePop(t.done, t.count);
 
   const check = () => {
     if (t.done || t.count + 1 < t.goal) tap();
@@ -52,7 +71,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
   return (
     <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }, style]}>
       <View style={styles.header}>
-        <View style={styles.checkWrap}>
+        <Animated.View style={[styles.checkWrap, pop]}>
           <Pressable
             onPress={check}
             onLongPress={() => {
@@ -103,7 +122,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
               <Icon name="minus" size={11} color={theme.muted} strokeWidth={3} />
             </Pressable>
           )}
-        </View>
+        </Animated.View>
 
         <Link href={{ pathname: '/habit/[id]', params: { id: habit.id } }} asChild>
           <Pressable style={styles.titleBlock} accessibilityRole="link" accessibilityLabel={`Open ${habit.name}`}>
@@ -131,7 +150,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
       </View>
 
       {showWeek && (
-      <View style={styles.week}>
+      <Animated.View entering={enter} exiting={exit} style={styles.week}>
         {days.map((day) => {
           const state = dayState(habit, day);
           const isToday = day === today;
@@ -182,7 +201,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
             </Pressable>
           );
         })}
-      </View>
+      </Animated.View>
       )}
     </View>
   );

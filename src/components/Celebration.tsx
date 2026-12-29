@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Reanimated from 'react-native-reanimated';
 
 import { nativeDriver } from '../animation';
 import { labelOf } from '../habitOps';
+import { enter, exit, popIn } from '../motion';
 import { success } from '../haptics';
 import { milestoneToCelebrate, milestonesFor, streakOf, unitOf } from '../schedule';
 import { COLORS, useStore, type Habit } from '../store';
@@ -83,7 +85,6 @@ export function Celebration() {
   const { active, settings, markCelebrated } = useStore();
   const [shown, setShown] = useState<{ habit: Habit; milestone: number } | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [scale] = useState(() => new Animated.Value(0.85));
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion, () => {});
@@ -117,12 +118,6 @@ export function Celebration() {
     }
   }, [active, today, shown, markCelebrated, settings.celebrations]);
 
-  useEffect(() => {
-    if (!shown) return;
-    scale.setValue(0.85);
-    Animated.spring(scale, { toValue: 1, useNativeDriver: nativeDriver, speed: 14, bounciness: 10 }).start();
-  }, [shown, scale]);
-
   if (!shown) return null;
   const { habit, milestone } = shown;
   const unit = unitOf(habit);
@@ -133,9 +128,9 @@ export function Celebration() {
   };
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.backdrop]} accessibilityViewIsModal>
+    <Reanimated.View entering={enter} exiting={exit} style={[StyleSheet.absoluteFill, styles.backdrop]} accessibilityViewIsModal>
       {!reduceMotion && <Confetti />}
-      <Animated.View style={[styles.card, { backgroundColor: theme.card, transform: [{ scale }] }]}>
+      <Reanimated.View entering={popIn} style={[styles.card, { backgroundColor: theme.card }]}>
         <View style={[styles.medal, { backgroundColor: withAlpha(habit.color, 0.15) }]}>
           <Icon name="flame" size={44} color={habit.color} filled />
         </View>
@@ -155,8 +150,8 @@ export function Celebration() {
         >
           <Text style={styles.buttonText}>Keep going</Text>
         </Pressable>
-      </Animated.View>
-    </View>
+      </Reanimated.View>
+    </Reanimated.View>
   );
 }
 

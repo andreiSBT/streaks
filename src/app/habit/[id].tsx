@@ -1,6 +1,7 @@
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ColorPicker } from '../../components/ColorPicker';
@@ -13,6 +14,7 @@ import { Toggle } from '../../components/Toggle';
 import { Button, Row, Section, Stepper } from '../../components/ui';
 import { addDays, fromKey, weekGrid } from '../../dates';
 import { labelOf } from '../../habitOps';
+import { enter, exit, layout } from '../../motion';
 import { tap } from '../../haptics';
 import { formatTime } from '../../reminderPlan';
 import { ensurePermission, reminderMode, remindersSupported } from '../../reminders';
@@ -98,19 +100,19 @@ export default function HabitScreen() {
       <Stack.Screen options={header} />
 
       {habit.archived && (
-        <View style={[styles.banner, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <Animated.View entering={enter} exiting={exit} layout={layout} style={[styles.banner, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <Icon name="archive" size={18} color={theme.muted} />
           <Text style={[styles.bannerText, { color: theme.text }]}>Archived. Hidden from your daily list.</Text>
           <Button label="Restore" icon="restore" theme={theme} onPress={() => setArchived(habit.id, false)} />
-        </View>
+        </Animated.View>
       )}
 
-      <View style={styles.stats}>
+      <Animated.View layout={layout} style={styles.stats}>
         <Stat icon="flame" value={String(current)} label={`Current streak (${unit}s)`} color={habit.color} theme={theme} />
         <Stat icon="award" value={String(best)} label={`Best streak (${unit}s)`} color={habit.color} theme={theme} />
         <Stat value={String(habit.done.length)} label="Total check-ins" color={habit.color} theme={theme} />
         <Stat value={`${Math.round(rate.rate * 100)}%`} label={rate.label} color={habit.color} theme={theme} />
-      </View>
+      </Animated.View>
 
       {!habit.archived && (
         <Section
@@ -220,7 +222,7 @@ export default function HabitScreen() {
 
       <ReminderSection habitId={habit.id} reminder={habit.reminder} restDays={scheduleOf(habit).kind === 'weekdays'} theme={theme} />
 
-      <View style={styles.actions}>
+      <Animated.View layout={layout} style={styles.actions}>
         {/* Both show an Undo bar for a few seconds. */}
         {!habit.archived && (
           <Button
@@ -246,11 +248,11 @@ export default function HabitScreen() {
           }}
           style={styles.flex}
         />
-      </View>
+      </Animated.View>
       {!habit.archived && (
-        <Text style={[styles.hint, { color: theme.muted }]}>
+        <Animated.Text entering={enter} exiting={exit} layout={layout} style={[styles.hint, { color: theme.muted }]}>
           Archiving hides a habit from your daily list but keeps its history, so you can bring it back later.
-        </Text>
+        </Animated.Text>
       )}
     </ScrollView>
   );
@@ -320,7 +322,10 @@ function History({
 
   return (
     <Section title={title} theme={theme} footer="Tap a square to cycle it: done → skipped → empty.">
-      <Heatmap weeks={WEEKS} end={end} habit={habit} today={today} theme={theme} onCycle={onCycle} />
+      {/* Keyed by page so each page of history fades in. */}
+      <Animated.View key={page} entering={enter}>
+        <Heatmap weeks={WEEKS} end={end} habit={habit} today={today} theme={theme} onCycle={onCycle} />
+      </Animated.View>
       {(page > 0 || canGoBack) && (
         <View style={[styles.historyNav, { borderTopColor: theme.border }]}>
           <Button label="Earlier" icon="chevron-left" theme={theme} disabled={!canGoBack} onPress={() => onPage(page + 1)} />

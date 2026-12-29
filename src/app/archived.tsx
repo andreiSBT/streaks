@@ -1,11 +1,14 @@
 import { Link, Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/ui';
+import { labelOf } from '../habitOps';
 import { tap } from '../haptics';
+import { enter, exit, layout } from '../motion';
 import { formatStreak, streakOf } from '../schedule';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
@@ -23,7 +26,7 @@ export default function ArchivedScreen() {
       <Stack.Screen options={header} />
 
       {archived.length === 0 ? (
-        <View style={styles.empty}>
+        <Animated.View entering={enter} style={styles.empty}>
           <Icon name="archive" size={32} color={theme.muted} />
           <Text style={[styles.emptyText, { color: theme.muted }]}>
             No archived habits. Archive a habit from its page to hide it from your daily list while keeping its history.
@@ -31,7 +34,7 @@ export default function ArchivedScreen() {
           <Link href="/" style={[styles.link, { color: theme.accent }]}>
             Back to your habits
           </Link>
-        </View>
+        </Animated.View>
       ) : (
         <>
           <Text style={[styles.intro, { color: theme.muted }]}>
@@ -40,13 +43,19 @@ export default function ArchivedScreen() {
           {archived.map((habit) => {
             const { best, unit } = streakOf(habit, today);
             return (
-              <View key={habit.id} style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <Animated.View
+                key={habit.id}
+                entering={enter}
+                exiting={exit}
+                layout={layout}
+                style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}
+              >
                 <Link href={{ pathname: '/habit/[id]', params: { id: habit.id } }} asChild>
                   <Pressable style={styles.info} accessibilityRole="link" accessibilityLabel={`Open ${habit.name}`}>
                     <View style={[styles.dot, { backgroundColor: habit.color }]} />
                     <View style={styles.text}>
                       <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
-                        {habit.name}
+                        {labelOf(habit)}
                       </Text>
                       <Text style={[styles.meta, { color: theme.muted }]}>
                         {habit.done.length} check-in{habit.done.length === 1 ? '' : 's'}
@@ -69,7 +78,7 @@ export default function ArchivedScreen() {
                   />
                   <Button label="Delete" icon="trash" theme={theme} destructive onPress={() => remove(habit.id)} style={styles.flex} />
                 </View>
-              </View>
+              </Animated.View>
             );
           })}
         </>

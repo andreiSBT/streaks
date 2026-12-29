@@ -1,13 +1,15 @@
 import { Stack } from 'expo-router';
-import { useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
 import { tap } from '../haptics';
+import { labelOf } from '../habitOps';
 import { describeSchedule, scheduleOf } from '../schedule';
-import { useStore } from '../store';
+import { useStore, type Habit } from '../store';
 import { useTheme, type Theme } from '../theme';
 
 const ROW = 60;
@@ -44,6 +46,92 @@ function DragHandle({ theme, label, onStart, onMove, onEnd }: DragProps) {
   );
 }
 
+const SLIDE = { duration: 220, easing: Easing.out(Easing.cubic) };
+
+type RowProps = {
+  habit: Habit;
+  index: number;
+  count: number;
+  /** Where the row should rest: its slot, shifted while another row is dragged past it. */
+  target: number;
+  dragging: boolean;
+  /** Finger movement of the row being dragged. */
+  dragY: SharedValue<number>;
+  theme: Theme;
+  onDragStart: (pageY: number) => void;
+  onDragMove: (pageY: number) => void;
+  onDragEnd: (pageY: number) => void;
+  onMove: (to: number) => void;
+};
+
+/**
+ * One habit. Rows are absolutely positioned and glide to their target, so
+ * neighbours slide out of the way during a drag and a dropped row settles
+ * from where it was let go.
+ */
+function ReorderRow({ habit, index, count, target, dragging, dragY, theme, onDragStart, onDragMove, onDragEnd, onMove }: RowProps) {
+  const y = useSharedValue(target);
+  useEffect(() => {
+    if (!dragging) y.set(withTiming(target, SLIDE));
+  }, [target, dragging, y]);
+  const position = useAnimatedStyle(
+    () => ({ transform: [{ translateY: dragging ? index * STEP + dragY.get() : y.get() }] }),
+    [dragging, index],
+  );
+
+  return (
+    <Animated.View
+      style={[
+        styles.row,
+        { backgroundColor: theme.card, borderColor: dragging ? habit.color : theme.border, zIndex: dragging ? 10 : 1 },
+        dragging && styles.lifted,
+        position,
+      ]}
+    >
+      <DragHandle
+        theme={theme}
+        label={`Drag to reorder ${habit.name}`}
+        onStart={onDragStart}
+        onMove={onDragMove}
+        onEnd={(pageY) => {
+          // Settle from the drop point rather than jumping to the slot.
+          y.set(index * STEP + dragY.get());
+          onDragEnd(pageY);
+        }}
+      />
+      <View style={[styles.dot, { backgroundColor: habit.color }]} />
+      <View style={styles.text}>
+        <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+          {labelOf(habit)}
+        </Text>
+        <Text style={[styles.meta, { color: theme.muted }]} numberOfLines={1}>
+          {describeSchedule(scheduleOf(habit))}
+        </Text>
+      </View>
+      <Pressable
+        onPress={() => onMove(index - 1)}
+        disabled={index === 0}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Move ${habit.name} up`}
+        style={[styles.arrow, { opacity: index === 0 ? 0.25 : 1 }]}
+      >
+        <Icon name="arrow-up" size={18} color={theme.text} />
+      </Pressable>
+      <Pressable
+        onPress={() => onMove(index + 1)}
+        disabled={index === count - 1}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Move ${habit.name} down`}
+        style={[styles.arrow, { opacity: index === count - 1 ? 0.25 : 1 }]}
+      >
+        <Icon name="arrow-down" size={18} color={theme.text} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export default function ReorderScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -51,12 +139,13 @@ export default function ReorderScreen() {
   const header = useScreenHeader(theme, 'Reorder');
   const ids = active.map((h) => h.id);
   const [drag, setDrag] = useState<{ from: number; hover: number; startY: number } | null>(null);
-  const [dy] = useState(() => new Animated.Value(0));
+  const dragY = useSharedValue(0);
 
   const clampIndex = (i: number) => Math.max(0, Math.min(ids.length - 1, i));
 
   const moveTo = (from: number, to: number) => {
-    if (from === to) return;
+    if (from === to || to < 0 || to >= ids.length) return;
+    tap();
     const next = [...ids];
     const [item] = next.splice(from, 1);
     next.splice(to, 0, item);
@@ -64,10 +153,7 @@ export default function ReorderScreen() {
   };
 
   return (
-    <ScrollView
-      scrollEnabled={!drag}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
-    >
+    <ScrollView scrollEnabled={!drag} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
       <Stack.Screen options={header} />
       <Text style={[styles.intro, { color: theme.muted }]}>
         Drag the handle to change the order on your home screen, or use the arrows.
@@ -80,76 +166,37 @@ export default function ReorderScreen() {
             if (drag.from < drag.hover && i > drag.from && i <= drag.hover) offset = -STEP;
             if (drag.from > drag.hover && i >= drag.hover && i < drag.from) offset = STEP;
           }
-          const dragging = drag?.from === i;
           return (
-            <Animated.View
+            <ReorderRow
               key={habit.id}
-              style={[
-                styles.row,
-                {
-                  top: i * STEP,
-                  backgroundColor: theme.card,
-                  borderColor: dragging ? habit.color : theme.border,
-                  zIndex: dragging ? 10 : 1,
-                  transform: [{ translateY: dragging ? dy : offset }],
-                },
-                dragging && styles.lifted,
-              ]}
-            >
-              <DragHandle
-                theme={theme}
-                label={`Drag to reorder ${habit.name}`}
-                onStart={(pageY) => {
-                  tap();
-                  dy.setValue(0);
-                  setDrag({ from: i, hover: i, startY: pageY });
-                }}
-                onMove={(pageY) => {
-                  if (drag?.from !== i) return;
-                  const d = pageY - drag.startY;
-                  dy.setValue(d);
-                  const hover = clampIndex(Math.round(i + d / STEP));
-                  if (hover !== drag.hover) setDrag({ ...drag, hover });
-                }}
-                onEnd={(pageY) => {
-                  if (drag?.from !== i) return;
-                  const to = clampIndex(Math.round(i + (pageY - drag.startY) / STEP));
-                  setDrag(null);
-                  dy.setValue(0);
-                  if (to !== i) tap();
-                  moveTo(i, to);
-                }}
-              />
-              <View style={[styles.dot, { backgroundColor: habit.color }]} />
-              <View style={styles.text}>
-                <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
-                  {habit.name}
-                </Text>
-                <Text style={[styles.meta, { color: theme.muted }]} numberOfLines={1}>
-                  {describeSchedule(scheduleOf(habit))}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => moveTo(i, i - 1)}
-                disabled={i === 0}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`Move ${habit.name} up`}
-                style={[styles.arrow, { opacity: i === 0 ? 0.25 : 1 }]}
-              >
-                <Icon name="arrow-up" size={18} color={theme.text} />
-              </Pressable>
-              <Pressable
-                onPress={() => moveTo(i, i + 1)}
-                disabled={i === ids.length - 1}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`Move ${habit.name} down`}
-                style={[styles.arrow, { opacity: i === ids.length - 1 ? 0.25 : 1 }]}
-              >
-                <Icon name="arrow-down" size={18} color={theme.text} />
-              </Pressable>
-            </Animated.View>
+              habit={habit}
+              index={i}
+              count={ids.length}
+              target={i * STEP + offset}
+              dragging={drag?.from === i}
+              dragY={dragY}
+              theme={theme}
+              onDragStart={(pageY) => {
+                tap();
+                dragY.set(0);
+                setDrag({ from: i, hover: i, startY: pageY });
+              }}
+              onDragMove={(pageY) => {
+                if (drag?.from !== i) return;
+                // Keep the row inside the list.
+                const d = Math.max(-i * STEP, Math.min((ids.length - 1 - i) * STEP, pageY - drag.startY));
+                dragY.set(d);
+                const hover = clampIndex(Math.round(i + d / STEP));
+                if (hover !== drag.hover) setDrag({ ...drag, hover });
+              }}
+              onDragEnd={(pageY) => {
+                if (drag?.from !== i) return;
+                const to = clampIndex(Math.round(i + (pageY - drag.startY) / STEP));
+                setDrag(null);
+                moveTo(i, to);
+              }}
+              onMove={(to) => moveTo(i, to)}
+            />
           );
         })}
       </View>
@@ -162,6 +209,7 @@ const styles = StyleSheet.create({
   intro: { fontSize: 14, lineHeight: 20 },
   row: {
     position: 'absolute',
+    top: 0,
     left: 0,
     right: 0,
     height: ROW,

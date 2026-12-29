@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fileBackups, pickBackupFile, shareBackup } from '../backup';
@@ -10,6 +11,7 @@ import { Toggle } from '../components/Toggle';
 import { Button, Row, Section, Segmented } from '../components/ui';
 import { hapticsSupported, tap } from '../haptics';
 import { desktop } from '../desktop';
+import { enter, exit, layout } from '../motion';
 import { formatTime } from '../reminderPlan';
 import { ensurePermission, needsHomeScreen, reminderMode, remindersSupported, usePushStatus } from '../reminders';
 import { parseBackup, useStore, type FinishedSetting, type Habit, type Settings, type ThemeSetting } from '../store';
@@ -147,9 +149,13 @@ export default function SettingsScreen() {
     >
       <Stack.Screen options={header} />
       {status && (
-        <Text style={[styles.status, { color: status.tone === 'error' ? theme.danger : theme.text, borderColor: theme.border, backgroundColor: theme.card }]}>
+        <Animated.Text
+          entering={enter}
+          exiting={exit}
+          layout={layout}
+          style={[styles.status, { color: status.tone === 'error' ? theme.danger : theme.text, borderColor: theme.border, backgroundColor: theme.card }]}>
           {status.text}
-        </Text>
+        </Animated.Text>
       )}
 
       <Section title="Appearance" theme={theme}>
@@ -259,7 +265,7 @@ export default function SettingsScreen() {
           </View>
 
           {pasteOpen && !pending && (
-            <>
+            <Animated.View entering={enter} exiting={exit} style={styles.pasteBox}>
               <TextInput
                 value={pasted}
                 onChangeText={setPasted}
@@ -269,11 +275,11 @@ export default function SettingsScreen() {
                 style={[styles.paste, { color: theme.text, borderColor: theme.border }]}
               />
               <Button label="Check backup" theme={theme} disabled={!pasted.trim()} onPress={() => stageImport(pasted)} />
-            </>
+            </Animated.View>
           )}
 
           {pending && (
-            <View style={styles.confirm}>
+            <Animated.View entering={enter} exiting={exit} style={styles.confirm}>
               <Text style={[styles.confirmText, { color: theme.text }]}>
                 Replace your {habits.length} habit{habits.length === 1 ? '' : 's'} with the {pending.length} in this
                 backup?
@@ -294,7 +300,7 @@ export default function SettingsScreen() {
                   }}
                 />
               </View>
-            </View>
+            </Animated.View>
           )}
         </View>
       </Section>
@@ -302,7 +308,7 @@ export default function SettingsScreen() {
       <Section title="Danger zone" theme={theme}>
         <View style={styles.padded}>
           {confirmReset ? (
-            <View style={styles.confirm}>
+            <Animated.View entering={enter} exiting={exit} style={styles.confirm}>
               <Text style={[styles.confirmText, { color: theme.text }]}>
                 {"Delete every habit and its history, and reset settings? This can't be undone."}
               </Text>
@@ -320,9 +326,11 @@ export default function SettingsScreen() {
                   }}
                 />
               </View>
-            </View>
+            </Animated.View>
           ) : (
-            <Button label="Erase all data" icon="trash" theme={theme} destructive onPress={() => setConfirmReset(true)} />
+            <Animated.View entering={enter}>
+              <Button label="Erase all data" icon="trash" theme={theme} destructive onPress={() => setConfirmReset(true)} />
+            </Animated.View>
           )}
         </View>
       </Section>
@@ -344,6 +352,7 @@ const styles = StyleSheet.create({
   time: { fontSize: 16, fontWeight: '600', minWidth: 76, textAlign: 'center', fontVariant: ['tabular-nums'] },
   paste: { borderWidth: 1, borderRadius: 10, padding: 10, minHeight: 110, fontSize: 13, textAlignVertical: 'top' },
   confirm: { gap: 10 },
+  pasteBox: { gap: 12 },
   confirmText: { fontSize: 15, lineHeight: 21 },
   about: { textAlign: 'center', fontSize: 13 },
 });
