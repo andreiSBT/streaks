@@ -2,6 +2,7 @@
 
 import { addDays, fromKey, toKey } from './dates.ts';
 import { labelOf } from './habitOps.ts';
+import { locale, t, tn } from './i18n.ts';
 import { isQuit, isScheduled, scheduleOf, startOf, weekStartOf } from './schedule.ts';
 import type { Habit } from './types.ts';
 
@@ -41,7 +42,10 @@ export function shiftPeriod(p: Period, dir: 1 | -1): Period {
 
 export function periodTitle(p: Period): string {
   const d = fromKey(p.anchor);
-  return p.kind === 'year' ? String(d.getFullYear()) : d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  if (p.kind === 'year') return String(d.getFullYear());
+  const title = d.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+  // Romanian month names are lower case; a title starts with a capital.
+  return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
 export function recap(habits: Habit[], period: Period, today: string): Recap {
@@ -128,10 +132,10 @@ export function recap(habits: Habit[], period: Period, today: string): Recap {
 
 /** A plain-text version for sharing. */
 export function recapText(r: Recap): string {
-  const lines = [`My ${r.title} in Streaks 🔥`, `${r.checkins} check-in${r.checkins === 1 ? '' : 's'}`];
-  if (r.rate !== null) lines.push(`${Math.round(r.rate * 100)}% completion`);
-  if (r.perfectDays) lines.push(`${r.perfectDays} perfect day${r.perfectDays === 1 ? '' : 's'}`);
-  if (r.cleanDays) lines.push(`${r.cleanDays} clean day${r.cleanDays === 1 ? '' : 's'} on habits I'm quitting`);
-  if (r.top) lines.push(`Most consistent: ${r.top.name} (${Math.round(r.top.rate * 100)}%)`);
+  const lines = [t('My {period} in Streaks 🔥', { period: r.title }), tn(r.checkins, '{n} check-in', '{n} check-ins')];
+  if (r.rate !== null) lines.push(t('{pct}% completion', { pct: Math.round(r.rate * 100) }));
+  if (r.perfectDays) lines.push(tn(r.perfectDays, '{n} perfect day', '{n} perfect days'));
+  if (r.cleanDays) lines.push(tn(r.cleanDays, "{n} clean day on habits I'm quitting", "{n} clean days on habits I'm quitting"));
+  if (r.top) lines.push(t('Most consistent: {name} ({pct}%)', { name: r.top.name, pct: Math.round(r.top.rate * 100) }));
   return lines.join('\n');
 }

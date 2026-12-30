@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { addDays, setWeekStart } from './dates';
 import { cycleDay, decrement, endPause, increment, normalizeHabit, setNote, startPause, toggleDone, toggleSkip, toggleSlip } from './habitOps';
 import { setHapticsEnabled } from './haptics';
+import { resolveLanguage, setLanguage, t } from './i18n';
 import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from './settings';
 import type { Habit, Schedule, TimeOfDay } from './types';
 
@@ -40,12 +41,12 @@ export function parseBackup(text: string): Habit[] {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("That isn't valid JSON.");
+    throw new Error(t("That isn't valid JSON."));
   }
   const raw = (data as { habits?: unknown })?.habits;
-  if (!Array.isArray(raw)) throw new Error("That doesn't look like a Streaks backup.");
+  if (!Array.isArray(raw)) throw new Error(t("That doesn't look like a Streaks backup."));
   const habits = normalizeAll(raw);
-  if (habits.length !== raw.length) throw new Error('Some habits in that backup are damaged, so nothing was imported.');
+  if (habits.length !== raw.length) throw new Error(t('Some habits in that backup are damaged, so nothing was imported.'));
   return habits;
 }
 
@@ -82,6 +83,7 @@ function useStoreState() {
   // Set during render, before children compute anything from them.
   setWeekStart(settings.weekStart);
   setHapticsEnabled(settings.haptics);
+  setLanguage(resolveLanguage(settings.language));
 
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(HABITS_KEY, JSON.stringify(habits)).catch(() => {});

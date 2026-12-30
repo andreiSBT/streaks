@@ -1,14 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { weekdayOrder } from '../dates';
+import { weekdayFullNames, weekdayLetters, weekdayNames, weekdayOrder } from '../dates';
 import { tap } from '../haptics';
+import { t, tn } from '../i18n';
 import { describeSchedule } from '../schedule';
 import type { Schedule } from '../types';
 import type { Theme } from '../theme';
 import { Segmented, Stepper } from './ui';
-
-// Indexed by JS weekday (0 = Sunday); shown in the user's week order.
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 type Kind = Schedule['kind'];
 
@@ -33,16 +31,20 @@ export function ScheduleEditor({ value, onChange, color, theme }: Props) {
   };
 
   const order = weekdayOrder();
-  const days = order.map((value) => ({ value, label: DAY_NAMES[value][0], name: DAY_NAMES[value] }));
-  const weekSpan = `${DAY_NAMES[order[0]].slice(0, 3)}–${DAY_NAMES[order[6]].slice(0, 3)}`;
+  // Indexed by JS weekday (0 = Sunday); shown in the user's week order.
+  const fullNames = weekdayFullNames();
+  const letters = weekdayLetters();
+  const short = weekdayNames();
+  const days = order.map((value) => ({ value, label: letters[value], name: fullNames[value] }));
+  const weekSpan = `${short[order[0]]}–${short[order[6]]}`;
 
   return (
     <View style={styles.wrap}>
       <Segmented
         options={[
-          { value: 'daily', label: 'Every day' },
-          { value: 'weekdays', label: 'Some days' },
-          { value: 'weekly', label: 'Per week' },
+          { value: 'daily', label: t('Every day') },
+          { value: 'weekdays', label: t('Some days') },
+          { value: 'weekly', label: t('Per week') },
         ]}
         value={value.kind}
         onChange={setKind}
@@ -74,7 +76,7 @@ export function ScheduleEditor({ value, onChange, color, theme }: Props) {
 
       {value.kind === 'weekly' && (
         <View style={styles.weekly}>
-          <Text style={[styles.label, { color: theme.text }]}>Times per week</Text>
+          <Text style={[styles.label, { color: theme.text }]}>{t('Times per week')}</Text>
           <Stepper
             value={value.times}
             min={1}
@@ -84,17 +86,17 @@ export function ScheduleEditor({ value, onChange, color, theme }: Props) {
               onChange({ kind: 'weekly', times });
             }}
             theme={theme}
-            label="times per week"
+            label={t('times per week')}
           />
         </View>
       )}
 
       <Text style={[styles.summary, { color: theme.muted }]}>
-        {value.kind === 'daily' && 'Every day counts toward the streak.'}
+        {value.kind === 'daily' && t('Every day counts toward the streak.')}
         {value.kind === 'weekdays' &&
-          `${describeSchedule(value)}. Other days are rest days: they won't break your streak, and doing it anyway still counts.`}
+          t("{schedule}. Other days are rest days: they won't break your streak, and doing it anyway still counts.", { schedule: describeSchedule(value) })}
         {value.kind === 'weekly' &&
-          `Any ${value.times} day${value.times === 1 ? '' : 's'} each week (${weekSpan}). The streak counts weeks in a row.`}
+          tn(value.times, 'Any {n} day each week ({span}). The streak counts weeks in a row.', 'Any {n} days each week ({span}). The streak counts weeks in a row.', { span: weekSpan })}
       </Text>
     </View>
   );

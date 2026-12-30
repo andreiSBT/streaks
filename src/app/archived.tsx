@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { Button } from '../components/ui';
 import { labelOf } from '../habitOps';
 import { tap } from '../haptics';
+import { t, tn } from '../i18n';
 import { enter, exit, layout } from '../motion';
 import { formatStreak, streakOf } from '../schedule';
 import { useStore } from '../store';
@@ -19,7 +20,7 @@ export default function ArchivedScreen() {
   const insets = useSafeAreaInsets();
   const today = useToday();
   const { archived, setArchived, remove } = useStore();
-  const header = useScreenHeader(theme, 'Archived');
+  const header = useScreenHeader(theme, t('Archived'));
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
@@ -29,16 +30,16 @@ export default function ArchivedScreen() {
         <Animated.View entering={enter} style={styles.empty}>
           <Icon name="archive" size={32} color={theme.muted} />
           <Text style={[styles.emptyText, { color: theme.muted }]}>
-            No archived habits. Archive a habit from its page to hide it from your daily list while keeping its history.
+            {t('No archived habits. Archive a habit from its page to hide it from your daily list while keeping its history.')}
           </Text>
           <Link href="/" style={[styles.link, { color: theme.accent }]}>
-            Back to your habits
+            {t('Back to your habits')}
           </Link>
         </Animated.View>
       ) : (
         <>
           <Text style={[styles.intro, { color: theme.muted }]}>
-            Archived habits keep their history but are hidden from your daily list and insights.
+            {t('Archived habits keep their history but are hidden from your daily list and insights.')}
           </Text>
           {archived.map((habit) => {
             const { best, unit } = streakOf(habit, today);
@@ -51,15 +52,15 @@ export default function ArchivedScreen() {
                 style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}
               >
                 <Link href={{ pathname: '/habit/[id]', params: { id: habit.id } }} asChild>
-                  <Pressable style={styles.info} accessibilityRole="link" accessibilityLabel={`Open ${habit.name}`}>
+                  <Pressable style={styles.info} accessibilityRole="link" accessibilityLabel={t('Open {name}', { name: habit.name })}>
                     <View style={[styles.dot, { backgroundColor: habit.color }]} />
                     <View style={styles.text}>
                       <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
                         {labelOf(habit)}
                       </Text>
                       <Text style={[styles.meta, { color: theme.muted }]}>
-                        {habit.done.length} check-in{habit.done.length === 1 ? '' : 's'}
-                        {best > 0 ? ` · best ${formatStreak(best, unit)}` : ''}
+                        {tn(habit.done.length, '{n} check-in', '{n} check-ins')}
+                        {best > 0 ? ` · ${t('best {streak}', { streak: formatStreak(best, unit) })}` : ''}
                       </Text>
                     </View>
                     <Icon name="chevron-right" size={20} color={theme.muted} />
@@ -67,7 +68,7 @@ export default function ArchivedScreen() {
                 </Link>
                 <View style={styles.buttons}>
                   <Button
-                    label="Restore"
+                    label={t('Restore')}
                     icon="restore"
                     theme={theme}
                     onPress={() => {
@@ -76,7 +77,7 @@ export default function ArchivedScreen() {
                     }}
                     style={styles.flex}
                   />
-                  <Button label="Delete" icon="trash" theme={theme} destructive onPress={() => remove(habit.id)} style={styles.flex} />
+                  <Button label={t('Delete')} icon="trash" theme={theme} destructive onPress={() => remove(habit.id)} style={styles.flex} />
                 </View>
               </Animated.View>
             );

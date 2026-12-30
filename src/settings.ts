@@ -1,5 +1,7 @@
 // App settings: their shape, defaults, and validation of saved data. Pure.
 
+import type { LanguageSetting } from './i18n.ts';
+
 export type ThemeSetting = 'system' | 'light' | 'dark';
 /** Where habits already finished today go on the home screen. */
 export type FinishedSetting = 'stay' | 'bottom' | 'hide';
@@ -20,6 +22,8 @@ export type Settings = {
   groupByTime: boolean;
   /** Phones: ask for Face ID, fingerprint or the device passcode to open. */
   appLock: boolean;
+  /** 'system' follows the device. */
+  language: LanguageSetting;
 };
 
 export const COLORS = ['#F97316', '#EF4444', '#EC4899', '#8B5CF6', '#3B82F6', '#14B8A6', '#22C55E', '#EAB308'];
@@ -35,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   groupByTime: false,
   appLock: false,
+  language: 'system',
 };
 
 const oneOf = <T>(value: unknown, options: readonly T[], fallback: T): T =>
@@ -58,6 +63,7 @@ export function normalizeSettings(raw: unknown): Settings {
     haptics: bool(s.haptics, d.haptics),
     groupByTime: bool(s.groupByTime, d.groupByTime),
     appLock: bool(s.appLock, d.appLock),
+    language: oneOf(s.language, ['system', 'en', 'ro'] as const, d.language),
   };
 }
 

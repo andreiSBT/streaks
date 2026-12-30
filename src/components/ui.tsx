@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { t } from '../i18n';
 import { enter, exit, layout } from '../motion';
 import { withAlpha, type Theme } from '../theme';
 import { Icon, type IconName } from './Icon';
@@ -161,7 +162,7 @@ export function Stepper({
         onPress={() => onChange(Math.max(min, step(value, -1)))}
         disabled={value <= min}
         accessibilityRole="button"
-        accessibilityLabel={`Decrease ${label}`}
+        accessibilityLabel={t('Decrease {label}', { label })}
         hitSlop={6}
         style={({ pressed }) => [styles.stepButton, { borderColor: theme.border, opacity: value <= min ? 0.35 : pressed ? 0.6 : 1 }]}
       >
@@ -172,7 +173,7 @@ export function Stepper({
         onPress={() => onChange(Math.min(max, step(value, 1)))}
         disabled={value >= max}
         accessibilityRole="button"
-        accessibilityLabel={`Increase ${label}`}
+        accessibilityLabel={t('Increase {label}', { label })}
         hitSlop={6}
         style={({ pressed }) => [styles.stepButton, { borderColor: theme.border, opacity: value >= max ? 0.35 : pressed ? 0.6 : 1 }]}
       >

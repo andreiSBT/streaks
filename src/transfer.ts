@@ -7,6 +7,7 @@ import * as Crypto from 'expo-crypto';
 import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from 'expo-crypto';
 import { Platform } from 'react-native';
 
+import { t } from './i18n';
 import { formatCode, parseCode, SECRET_LENGTH, secretFrom, transferLink } from './transferCode';
 
 const PRODUCTION = (Constants.expoConfig?.extra?.apiBase as string | undefined) ?? 'https://streaks-liart-five.vercel.app';
@@ -29,10 +30,10 @@ async function request(path: string, init?: RequestInit): Promise<Record<string,
   try {
     res = await fetch(`${apiBase}/api/transfer${path}`, init);
   } catch {
-    throw new Error("Couldn't reach the transfer service. Check your connection and try again.");
+    throw new Error(t("Couldn't reach the transfer service. Check your connection and try again."));
   }
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Something went wrong. Try again.');
+  if (!res.ok) throw new Error(typeof body.error === 'string' ? t(body.error) : t('Something went wrong. Try again.'));
   return body;
 }
 
@@ -56,13 +57,13 @@ export async function stillWaiting(id: string): Promise<boolean> {
 /** Downloads (once) and decrypts the backup for a code. Resolves with the backup's JSON text. */
 export async function receiveBackup(input: string): Promise<string> {
   const parsed = parseCode(input);
-  if (!parsed) throw new Error('That code isn’t complete. It has 16 letters and numbers.');
+  if (!parsed) throw new Error(t('That code isn’t complete. It has 16 letters and numbers.'));
   const body = await request(`?id=${parsed.id}`);
   try {
     const sealed = AESSealedData.fromCombined(String(body.data));
     const bytes = await aesDecryptAsync(sealed, await keyFor(parsed.secret));
     return new TextDecoder().decode(bytes);
   } catch {
-    throw new Error('That code doesn’t match. Check it and try again.');
+    throw new Error(t('That code doesn’t match. Check it and try again.'));
   }
 }

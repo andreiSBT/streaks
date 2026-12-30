@@ -6,18 +6,19 @@ import * as Sharing from 'expo-sharing';
 import { Share } from 'react-native';
 
 import { todayKey } from './dates';
+import { t } from './i18n';
 
 export const fileBackups = true;
 
 export async function shareBackup(json: string): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) {
-    await Share.share({ message: json, title: 'Streaks backup' });
+    await Share.share({ message: json, title: t('Streaks backup') });
     return;
   }
   const file = new File(Paths.cache, `streaks-backup-${todayKey()}.json`);
   file.create({ overwrite: true });
   file.write(json);
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Save your Streaks backup' });
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: t('Save your Streaks backup') });
 }
 
 /** Opens the document picker and resolves with the chosen file's text, or null if cancelled. */

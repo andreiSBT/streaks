@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { fromKey, weekdayOrder, weekGrid, weekStart } from '../dates';
+import { fromKey, weekdayLetters, weekdayOrder, weekGrid, weekStart } from '../dates';
+import { locale, t } from '../i18n';
 import { countOn, dayState, goalOf } from '../schedule';
 import type { Habit } from '../types';
 import { tap } from '../haptics';
@@ -36,7 +37,8 @@ export function Heatmap({ weeks, end, habit, today, theme, onCycle, onLongPress,
   // `first` is a dependency because weekGrid reads the week-start setting.
   const grid = useMemo(() => weekGrid(weeks, last), [weeks, last, first]); // eslint-disable-line react-hooks/exhaustive-deps
   // Label every other row, e.g. M · W · F · S.
-  const rowLabels = weekdayOrder().map((d, i) => (i % 2 === 0 ? 'SMTWTFS'[d] : ''));
+  const letters = weekdayLetters();
+  const rowLabels = weekdayOrder().map((d, i) => (i % 2 === 0 ? letters[d] : ''));
 
   const cell = width ? Math.max(10, Math.min(24, Math.floor((width - PAD * 2 - LABEL_W - GAP * weeks) / weeks))) : 18;
 
@@ -47,7 +49,7 @@ export function Heatmap({ weeks, end, habit, today, theme, onCycle, onLongPress,
     if (month === prev) return '';
     // Skip a label on the first column if the next month starts very soon after.
     if (i === 0 && fromKey(week[0]).getDate() > 21) return '';
-    return fromKey(week[0]).toLocaleDateString(undefined, { month: 'short' });
+    return fromKey(week[0]).toLocaleDateString(locale(), { month: 'short' });
   });
 
   return (
@@ -99,7 +101,7 @@ export function Heatmap({ weeks, end, habit, today, theme, onCycle, onLongPress,
                   onLongPress={onLongPress ? () => onLongPress(day) : undefined}
                   delayLongPress={400}
                   accessibilityRole="checkbox"
-                  accessibilityLabel={`${fromKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? ', skipped' : state === 'rest' ? ', rest day' : state === 'slipped' ? ', slipped' : ''}${habit.notes?.[day] ? `, note: ${habit.notes[day]}` : ''}`}
+                  accessibilityLabel={`${fromKey(day).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? t(', skipped') : state === 'rest' ? t(', rest day') : state === 'slipped' ? t(', slipped') : ''}${habit.notes?.[day] ? t(', note: {note}', { note: habit.notes[day] }) : ''}`}
                   aria-checked={habit.kind === 'quit' ? state === 'slipped' : isDone}
                   aria-disabled={future}
                   style={({ pressed }) => [

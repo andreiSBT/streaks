@@ -8,6 +8,7 @@ import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
 import { tap } from '../haptics';
 import { labelOf } from '../habitOps';
+import { t } from '../i18n';
 import { describeSchedule, scheduleOf } from '../schedule';
 import { useStore, type Habit } from '../store';
 import { useTheme, type Theme } from '../theme';
@@ -90,7 +91,7 @@ function ReorderRow({ habit, index, count, target, dragging, dragY, theme, onDra
     >
       <DragHandle
         theme={theme}
-        label={`Drag to reorder ${habit.name}`}
+        label={t('Drag to reorder {name}', { name: habit.name })}
         onStart={onDragStart}
         onMove={onDragMove}
         onEnd={(pageY) => {
@@ -113,7 +114,7 @@ function ReorderRow({ habit, index, count, target, dragging, dragY, theme, onDra
         disabled={index === 0}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={`Move ${habit.name} up`}
+        accessibilityLabel={t('Move {name} up', { name: habit.name })}
         style={[styles.arrow, { opacity: index === 0 ? 0.25 : 1 }]}
       >
         <Icon name="arrow-up" size={18} color={theme.text} />
@@ -123,7 +124,7 @@ function ReorderRow({ habit, index, count, target, dragging, dragY, theme, onDra
         disabled={index === count - 1}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={`Move ${habit.name} down`}
+        accessibilityLabel={t('Move {name} down', { name: habit.name })}
         style={[styles.arrow, { opacity: index === count - 1 ? 0.25 : 1 }]}
       >
         <Icon name="arrow-down" size={18} color={theme.text} />
@@ -136,7 +137,7 @@ export default function ReorderScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { active, reorder } = useStore();
-  const header = useScreenHeader(theme, 'Reorder');
+  const header = useScreenHeader(theme, t('Reorder'));
   const ids = active.map((h) => h.id);
   const [drag, setDrag] = useState<{ from: number; hover: number; startY: number } | null>(null);
   const dragY = useSharedValue(0);
@@ -156,7 +157,7 @@ export default function ReorderScreen() {
     <ScrollView scrollEnabled={!drag} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
       <Stack.Screen options={header} />
       <Text style={[styles.intro, { color: theme.muted }]}>
-        Drag the handle to change the order on your home screen, or use the arrows.
+        {t('Drag the handle to change the order on your home screen, or use the arrows.')}
       </Text>
 
       <View style={{ height: ids.length * STEP - GAP }}>

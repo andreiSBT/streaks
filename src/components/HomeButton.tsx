@@ -2,6 +2,7 @@ import { router, useCanGoBack, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Platform, Pressable } from 'react-native';
 
+import { t } from '../i18n';
 import type { Theme } from '../theme';
 import { Icon } from './Icon';
 import type { PressState } from './ui';
@@ -15,7 +16,7 @@ export function HomeButton({ theme, canGoBack = false }: { theme: Theme; canGoBa
     <Pressable
       onPress={() => (canGoBack ? router.back() : router.replace('/'))}
       accessibilityRole="button"
-      accessibilityLabel={canGoBack ? 'Back' : 'Back to habits'}
+      accessibilityLabel={canGoBack ? t('Back') : t('Back to habits')}
       hitSlop={10}
       style={({ hovered }: PressState) => ({ paddingRight: 8, opacity: hovered ? 0.6 : 1 })}
     >

@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { fromKey } from './dates';
 import { horizonDays, messageFor, occurrences, rulesFor, type SummarySetting } from './reminderPlan';
 import type { Habit } from './types';
+import { t } from './i18n';
 
 const CHANNEL = 'daily-reminder';
 
@@ -23,7 +24,7 @@ Notifications.setNotificationHandler({
 export async function ensureNativePermission(): Promise<boolean> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL, {
-      name: 'Reminders',
+      name: t('Reminders'),
       // Exported via a re-export the import plugin can't follow; tsc verifies it.
       // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.DEFAULT,

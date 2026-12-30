@@ -13,6 +13,7 @@ import { Platform } from 'react-native';
 import { addDays, fromKey } from './dates';
 import { desktop } from './desktop';
 import { labelOf } from './habitOps';
+import { language } from './i18n';
 import { ensureNativePermission, onNotificationOpen, scheduleNative } from './notifications';
 import { messageFor, occurrences, quietDates, rulesFor, SUMMARY, type SummarySetting } from './reminderPlan';
 import type { Habit } from './types';
@@ -99,6 +100,8 @@ function firedSet(): Set<string> {
 export function useReminders(habits: Habit[] | null, summary: SummarySetting, today: string) {
   const [tick, setTick] = useState(0);
   const status = usePushStatus();
+  // Reminder text is in the current language, so a language change re-plans them.
+  const lang = language();
 
   // Phones and web push: hand the plan to the OS or the server, debounced so
   // a burst of taps sends one update.
@@ -122,7 +125,7 @@ export function useReminders(habits: Habit[] | null, summary: SummarySetting, to
         });
     }, 800);
     return () => clearTimeout(timer);
-  }, [habits, summary, today]);
+  }, [habits, summary, today, lang]);
 
   // Desktop, browsers without push, and web push when the server is out of
   // reach: time reminders in-app.

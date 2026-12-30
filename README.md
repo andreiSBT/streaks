@@ -47,6 +47,8 @@ npx expo lint
   - Website: web push from a Vercel function on a 15-minute schedule. iPhone/iPad need Add to Home Screen first.
   - Desktop: closing the window hides it; the app keeps running (tray icon on Windows/Linux, Dock on macOS) and can open at login.
 - **Settings:** theme; last-7-days strip on cards; finished habits kept in place, moved to the bottom or hidden; habits not due today shown or hidden; week starts on Monday or Sunday; milestone celebrations; haptics (phones).
+- **Languages:** English and Romanian (Settings → Language; System follows the device). Strings go through `t()` / `tn()` in `src/i18n.ts`; Romanian lives in `src/i18n.ro.ts`, keyed by the English text.
+- **Home Screen widget (iOS and Android):** "Today" shows how many habits are done and what's left, and rolls over at midnight on iPhone. Needs a development or store build (`expo-widgets` is not in Expo Go); see `src/widgets/` and `src/useWidgetSync.ts`.
 - Plus: personal-best badges, backup export/import as .json files on every platform, browser tab titles per screen.
 
 ## Layout

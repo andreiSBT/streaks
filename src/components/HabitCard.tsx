@@ -5,6 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } 
 
 import { fromKey, shortDate, weekdayLetter } from '../dates';
 import { labelOf, pausedOn } from '../habitOps';
+import { locale, t as tr, tn } from '../i18n';
 import { enter, exit } from '../motion';
 import { success, tap } from '../haptics';
 import { countOn, dayState, formatStreak, streakOf, todayOf } from '../schedule';
@@ -75,13 +76,13 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
   };
 
   let status: string;
-  if (quit) status = t.slipped ? 'Slipped today · tap to undo' : `${formatStreak(current, unit)} clean`;
-  else if (paused && t.skipped) status = `Paused until ${shortDate(habit.pause!.to)}`;
-  else if (t.skipped) status = 'Skipped today';
-  else if (t.week) status = `${t.week.done} of ${t.week.target} this week`;
-  else if (t.rest && !t.done) status = 'Rest day';
+  if (quit) status = t.slipped ? tr('Slipped today · tap to undo') : tr('{streak} clean', { streak: formatStreak(current, unit) });
+  else if (paused && t.skipped) status = tr('Paused until {date}', { date: shortDate(habit.pause!.to) });
+  else if (t.skipped) status = tr('Skipped today');
+  else if (t.week) status = tr('{done} of {target} this week', { done: t.week.done, target: t.week.target });
+  else if (t.rest && !t.done) status = tr('Rest day');
   else if (current > 0) status = formatStreak(current, unit);
-  else status = habit.done.length > 0 ? 'Start a new streak today' : 'Not started yet';
+  else status = habit.done.length > 0 ? tr('Start a new streak today') : tr('Not started yet');
   const showFlame = !quit && !t.skipped && !(t.rest && !t.done) && current > 0 && !t.week;
 
   return (
@@ -94,8 +95,8 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
               hitSlop={6}
               accessibilityRole="checkbox"
               aria-checked={!!t.slipped}
-              accessibilityLabel={t.slipped ? `Undo today's slip for ${habit.name}` : `Log a slip today for ${habit.name}`}
-              accessibilityHint={`${current} days clean`}
+              accessibilityLabel={t.slipped ? tr("Undo today's slip for {name}", { name: habit.name }) : tr('Log a slip today for {name}', { name: habit.name })}
+              accessibilityHint={tn(current, '{n} day clean', '{n} days clean')}
               style={({ pressed }) => [
                 styles.check,
                 {
@@ -126,9 +127,9 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
             accessibilityRole={counting ? 'button' : 'checkbox'}
             aria-checked={counting ? undefined : t.done}
             accessibilityLabel={
-              counting ? `${habit.name}: ${amount} today. Add one.` : `Mark ${habit.name} done today`
+              counting ? tr('{name}: {amount} today. Add one.', { name: habit.name, amount }) : tr('Mark {name} done today', { name: habit.name })
             }
-            accessibilityHint="Long press to skip today"
+            accessibilityHint={tr('Long press to skip today')}
             style={({ pressed }) => [
               styles.check,
               {
@@ -162,7 +163,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
               }}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={`Remove one from ${habit.name}`}
+              accessibilityLabel={tr('Remove one from {name}', { name: habit.name })}
               style={[styles.minus, { backgroundColor: theme.card, borderColor: theme.border }]}
             >
               <Icon name="minus" size={11} color={theme.muted} strokeWidth={3} />
@@ -171,7 +172,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
         </Animated.View>
 
         <Link href={{ pathname: '/habit/[id]', params: { id: habit.id } }} asChild>
-          <Pressable style={styles.titleBlock} accessibilityRole="link" accessibilityLabel={`Open ${habit.name}`}>
+          <Pressable style={styles.titleBlock} accessibilityRole="link" accessibilityLabel={tr('Open {name}', { name: habit.name })}>
             <View style={styles.titleText}>
               <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
                 {labelOf(habit)}
@@ -179,15 +180,15 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
               <View style={styles.metaRow}>
                 {showFlame && <Icon name="flame" size={14} color={habit.color} filled />}
                 <Text style={[styles.meta, { color: showFlame ? theme.text : theme.muted }]}>{status}</Text>
-                {counting && !t.skipped && <Text style={[styles.meta, { color: theme.muted }]}>· {amount} today</Text>}
-                {quit && best > current && <Text style={[styles.meta, { color: theme.muted }]}>· best {best}</Text>}
+                {counting && !t.skipped && <Text style={[styles.meta, { color: theme.muted }]}>· {tr('{amount} today', { amount })}</Text>}
+                {quit && best > current && <Text style={[styles.meta, { color: theme.muted }]}>· {tr('best {n}', { n: best })}</Text>}
                 {personalBest && !t.skipped ? (
                   <View style={[styles.badge, { backgroundColor: withAlpha(habit.color, 0.14) }]}>
                     <Icon name="award" size={12} color={habit.color} strokeWidth={2.4} />
-                    <Text style={[styles.badgeText, { color: habit.color }]}>Personal best</Text>
+                    <Text style={[styles.badgeText, { color: habit.color }]}>{tr('Personal best')}</Text>
                   </View>
                 ) : best > 0 && !counting && !t.week && !quit ? (
-                  <Text style={[styles.meta, { color: theme.muted }]}>· best {best}</Text>
+                  <Text style={[styles.meta, { color: theme.muted }]}>· {tr('best {n}', { n: best })}</Text>
                 ) : null}
               </View>
             </View>
@@ -204,7 +205,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
             }}
             hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={`Add ${quick} to ${habit.name}`}
+            accessibilityLabel={tr('Add {n} to {name}', { n: quick, name: habit.name })}
             style={({ pressed }) => [styles.quick, { borderColor: withAlpha(habit.color, 0.5), backgroundColor: withAlpha(habit.color, 0.08) }, pressed && styles.pressed]}
           >
             <Text style={[styles.quickText, { color: theme.text }]}>+{quick}</Text>
@@ -215,7 +216,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
               onPress={() => router.push({ pathname: '/timer/[id]', params: { id: habit.id } })}
               hitSlop={6}
               accessibilityRole="button"
-              accessibilityLabel={`Start a ${habit.timer}-minute timer for ${habit.name}`}
+              accessibilityLabel={tr('Start a {n}-minute timer for {name}', { n: habit.timer!, name: habit.name })}
               style={({ pressed }) => [styles.quick, styles.play, { borderColor: withAlpha(habit.color, 0.5), backgroundColor: withAlpha(habit.color, 0.08) }, pressed && styles.pressed]}
             >
               <Icon name="play" size={13} color={habit.color} filled />
@@ -249,7 +250,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDec
                 onDayPress(day);
               }}
               accessibilityRole="checkbox"
-              accessibilityLabel={`${habit.name} on ${date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? ', skipped' : state === 'rest' ? ', rest day' : state === 'slipped' ? ', slipped' : ''}`}
+              accessibilityLabel={`${tr('{name} on {date}', { name: habit.name, date: date.toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' }) })}${state === 'skipped' ? tr(', skipped') : state === 'rest' ? tr(', rest day') : state === 'slipped' ? tr(', slipped') : ''}`}
               aria-checked={quit ? state === 'slipped' : state === 'done'}
               style={({ pressed }) => [styles.dayCol, pressed && styles.pressed]}
             >

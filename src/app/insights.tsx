@@ -8,8 +8,9 @@ import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
 import { RecapSection } from '../components/Recap';
 import { Section } from '../components/ui';
-import { fromKey } from '../dates';
+import { fromKey, weekdayFullNames } from '../dates';
 import { labelOf } from '../habitOps';
+import { locale, t, tn } from '../i18n';
 import { summarize, weekdayRates, weeklyTrend } from '../insights';
 import { completionRate, formatStreak, streakOf } from '../schedule';
 import { useStore } from '../store';
@@ -17,8 +18,6 @@ import { useLayout, useTheme, type Theme } from '../theme';
 import { useToday } from '../useToday';
 
 const pct = (r: number | null) => (r === null ? '—' : `${Math.round(r * 100)}%`);
-// Indexed by JS weekday (0 = Sunday).
-const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function Tile({ value, label, theme }: { value: string; label: string; theme: Theme }) {
   return (
@@ -39,19 +38,20 @@ export default function InsightsScreen() {
   const { wide } = useLayout();
   const today = useToday();
   const { active, settings } = useStore();
-  const header = useScreenHeader(theme, 'Insights');
+  const header = useScreenHeader(theme, t('Insights'));
 
-  // weekStart is a dependency because the week-based numbers read that setting.
-  const { weekStart } = settings;
+  // weekStart is a dependency because the week-based numbers read that setting;
+  // language, because weekday names and rate labels are in the current language.
+  const { weekStart, language } = settings;
   const summary = useMemo(() => summarize(active, today), [active, today, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
   const trend = useMemo(() => weeklyTrend(active, today, 12), [active, today, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
-  const weekdays = useMemo(() => weekdayRates(active, today, 12), [active, today, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  const weekdays = useMemo(() => weekdayRates(active, today, 12), [active, today, weekStart, language]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(
     () =>
       active
         .map((h) => ({ habit: h, streak: streakOf(h, today), rate: completionRate(h, today) }))
         .sort((a, b) => b.rate.rate - a.rate.rate),
-    [active, today, weekStart], // eslint-disable-line react-hooks/exhaustive-deps
+    [active, today, weekStart, language], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (active.length === 0) {
@@ -59,9 +59,9 @@ export default function InsightsScreen() {
       <View style={[styles.emptyWrap, { backgroundColor: theme.bg }]}>
         <Stack.Screen options={header} />
         <Icon name="chart" size={32} color={theme.muted} />
-        <Text style={[styles.emptyText, { color: theme.muted }]}>Add a habit and check in for a few days to see your insights.</Text>
+        <Text style={[styles.emptyText, { color: theme.muted }]}>{t('Add a habit and check in for a few days to see your insights.')}</Text>
         <Link href="/" style={[styles.link, { color: theme.accent }]}>
-          Back to your habits
+          {t('Back to your habits')}
         </Link>
       </View>
     );
@@ -69,7 +69,7 @@ export default function InsightsScreen() {
 
   const trendBars: Bar[] = trend.map((w, i) => {
     const date = fromKey(w.week);
-    const short = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const short = date.toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
     return {
       key: w.week,
       // Label every third week so the axis stays readable.
@@ -77,18 +77,23 @@ export default function InsightsScreen() {
       value: w.rate,
       detail:
         w.rate === null
-          ? `Week of ${short}: no habits due`
-          : `Week of ${short}: ${pct(w.rate)} (${w.hit} of ${w.due} done)${i === trend.length - 1 ? ' · so far' : ''}`,
+          ? t('Week of {date}: no habits due', { date: short })
+          : t('Week of {date}: {pct} ({hit} of {due} done)', { date: short, pct: pct(w.rate), hit: w.hit, due: w.due }) +
+            (i === trend.length - 1 ? t(' · so far') : ''),
     };
   });
 
   const withData = weekdays.filter((d) => d.rate !== null && d.due >= 3);
   const bestDay = withData.length ? withData.reduce((a, b) => ((b.rate ?? 0) > (a.rate ?? 0) ? b : a)) : null;
+  const fullDays = weekdayFullNames();
   const weekdayBars: Bar[] = weekdays.map((d) => ({
     key: d.label,
     label: d.label,
     value: d.rate,
-    detail: d.rate === null ? `${FULL_DAYS[d.weekday]}: no data yet` : `${FULL_DAYS[d.weekday]}: ${pct(d.rate)} (${d.hit} of ${d.due})`,
+    detail:
+      d.rate === null
+        ? t('{day}: no data yet', { day: fullDays[d.weekday] })
+        : t('{day}: {pct} ({hit} of {due})', { day: fullDays[d.weekday], pct: pct(d.rate), hit: d.hit, due: d.due }),
   }));
 
   const thisWeek = trend[trend.length - 1];
@@ -99,45 +104,51 @@ export default function InsightsScreen() {
       <Stack.Screen options={header} />
 
       <View style={styles.tiles}>
-        <Tile value={pct(summary.averageRate)} label="Average completion" theme={theme} />
-        <Tile value={String(summary.totalCheckins)} label="Total check-ins" theme={theme} />
+        <Tile value={pct(summary.averageRate)} label={t('Average completion')} theme={theme} />
+        <Tile value={String(summary.totalCheckins)} label={t('Total check-ins')} theme={theme} />
         <Tile
           value={summary.topStreak ? formatStreak(summary.topStreak.current, summary.topStreak.unit) : '—'}
-          label={summary.topStreak ? `Longest streak · ${summary.topStreak.name}` : 'Longest current streak'}
+          label={summary.topStreak ? t('Longest streak · {name}', { name: summary.topStreak.name }) : t('Longest current streak')}
           theme={theme}
         />
-        <Tile value={String(summary.activeHabits)} label={`Active habit${summary.activeHabits === 1 ? '' : 's'}`} theme={theme} />
+        <Tile value={String(summary.activeHabits)} label={tn(summary.activeHabits, 'Active habit', 'Active habits')} theme={theme} />
       </View>
 
       <View style={[styles.charts, wide && styles.chartsWide]}>
         <View style={styles.chartCol}>
           <Section
-            title="Weekly completion"
+            title={t('Weekly completion')}
             theme={theme}
-            footer={`Share of due check-ins completed each week (${weekStart === 1 ? 'Monday–Sunday' : 'Sunday–Saturday'}). Hover or tap a bar for details.`}
+            footer={t('Share of due check-ins completed each week ({span}). Hover or tap a bar for details.', {
+              span: weekStart === 1 ? t('Monday–Sunday') : t('Sunday–Saturday'),
+            })}
           >
             <BarChart
               bars={trendBars}
               theme={theme}
               caption={
                 thisWeek.rate !== null && lastWeek?.rate !== null && lastWeek
-                  ? `This week so far: ${pct(thisWeek.rate)} · last week: ${pct(lastWeek.rate)}`
-                  : `This week so far: ${pct(thisWeek.rate)}`
+                  ? t('This week so far: {pct} · last week: {last}', { pct: pct(thisWeek.rate), last: pct(lastWeek.rate) })
+                  : t('This week so far: {pct}', { pct: pct(thisWeek.rate) })
               }
             />
           </Section>
         </View>
         <View style={styles.chartCol}>
           <Section
-            title="By day of week"
+            title={t('By day of week')}
             theme={theme}
-            footer="Last 12 weeks, for habits with day-based schedules (weekly-target habits have no fixed days)."
+            footer={t('Last 12 weeks, for habits with day-based schedules (weekly-target habits have no fixed days).')}
           >
             <BarChart
               bars={weekdayBars}
               theme={theme}
               highlight={bestDay?.label}
-              caption={bestDay ? `Most consistent on ${FULL_DAYS[bestDay.weekday]}s (${pct(bestDay.rate)})` : 'Not enough data yet'}
+              caption={
+                bestDay
+                  ? t('Most consistent on {days} ({pct})', { days: t('Sundays Mondays Tuesdays Wednesdays Thursdays Fridays Saturdays').split(' ')[bestDay.weekday], pct: pct(bestDay.rate) })
+                  : t('Not enough data yet')
+              }
             />
           </Section>
         </View>
@@ -145,17 +156,17 @@ export default function InsightsScreen() {
 
       <RecapSection habits={active} today={today} theme={theme} />
 
-      <Section title="By habit" theme={theme}>
+      <Section title={t('By habit')} theme={theme}>
         <View style={[styles.tableHead, { borderBottomColor: theme.border }]}>
-          <Text style={[styles.th, styles.thName, { color: theme.muted }]}>Habit</Text>
-          <Text style={[styles.th, styles.thNum, { color: theme.muted }]}>Streak</Text>
-          <Text style={[styles.th, styles.thRate, { color: theme.muted }]}>Completion</Text>
+          <Text style={[styles.th, styles.thName, { color: theme.muted }]}>{t('Habit')}</Text>
+          <Text style={[styles.th, styles.thNum, { color: theme.muted }]}>{t('Streak')}</Text>
+          <Text style={[styles.th, styles.thRate, { color: theme.muted }]}>{t('Completion')}</Text>
         </View>
         {rows.map(({ habit, streak, rate }, i) => (
           <Link key={habit.id} href={{ pathname: '/habit/[id]', params: { id: habit.id } }} asChild>
             <Pressable
               accessibilityRole="link"
-              accessibilityLabel={`${habit.name}: streak ${formatStreak(streak.current, streak.unit)}, ${pct(rate.rate)} ${rate.label.toLowerCase()}`}
+              accessibilityLabel={t('{name}: streak {streak}, {pct} {period}', { name: habit.name, streak: formatStreak(streak.current, streak.unit), pct: pct(rate.rate), period: rate.label.toLowerCase() })}
               style={StyleSheet.flatten([
                 styles.tr,
                 i < rows.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border },

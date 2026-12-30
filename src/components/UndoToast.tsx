@@ -4,6 +4,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { labelOf } from '../habitOps';
+import { t } from '../i18n';
 import { riseIn, sinkOut } from '../motion';
 import { tap } from '../haptics';
 import { useStore } from '../store';
@@ -34,7 +35,7 @@ export function UndoToast() {
       style={[styles.toast, { backgroundColor: theme.toast, bottom: insets.bottom + 20 }]}
     >
       <Text style={[styles.text, { color: theme.toastText }]} numberOfLines={1}>
-        {undoable.kind === 'delete' ? 'Deleted' : 'Archived'} “{labelOf(undoable.habit)}”
+        {t(undoable.kind === 'delete' ? 'Deleted “{name}”' : 'Archived “{name}”', { name: labelOf(undoable.habit) })}
       </Text>
       <Pressable
         onPress={() => {
@@ -44,7 +45,7 @@ export function UndoToast() {
         hitSlop={10}
         accessibilityRole="button"
       >
-        <Text style={[styles.undo, { color: theme.accent }]}>Undo</Text>
+        <Text style={[styles.undo, { color: theme.accent }]}>{t('Undo')}</Text>
       </Pressable>
     </Animated.View>
   );

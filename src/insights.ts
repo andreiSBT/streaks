@@ -1,6 +1,6 @@
 // Aggregate numbers for the Insights screen. Pure functions over habits.
 
-import { addDays, fromKey, weekdayOrder } from './dates.ts';
+import { addDays, fromKey, weekdayNames, weekdayOrder } from './dates.ts';
 import { labelOf } from './habitOps.ts';
 import { completionRate, isQuit, isScheduled, weekStartOf, scheduleOf, startOf, streakOf, type Unit } from './schedule.ts';
 import type { Habit } from './types.ts';
@@ -58,8 +58,6 @@ export function weeklyTrend(habits: Habit[], today: string, weeks = 12): WeekPoi
 /** `weekday` is a JS weekday (0 = Sunday). */
 export type WeekdayPoint = { weekday: number; label: string; hit: number; due: number; rate: number | null };
 
-const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
 /**
  * Completion by day of week (in week order) over the last `weeks` weeks, for
  * habits with day-based schedules. Weekly-target habits have no fixed days, so
@@ -69,7 +67,8 @@ export function weekdayRates(habits: Habit[], today: string, weeks = 12): Weekda
   // Quit habits have no check-ins to count.
   habits = habits.filter((h) => !isQuit(h));
   const order = weekdayOrder();
-  const points = order.map((weekday) => ({ weekday, label: WEEKDAY_LABELS[weekday], hit: 0, due: 0, rate: null as number | null }));
+  const names = weekdayNames();
+  const points = order.map((weekday) => ({ weekday, label: names[weekday], hit: 0, due: 0, rate: null as number | null }));
   for (const h of habits) {
     const schedule = scheduleOf(h);
     if (schedule.kind === 'weekly') continue;

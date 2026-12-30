@@ -13,6 +13,7 @@ import { fromKey, lastDays, shortDate } from '../dates';
 import { tap } from '../haptics';
 import { pausedOn } from '../habitOps';
 import { arrangeHome, groupByTime, type Group } from '../homeList';
+import { locale, t, tn } from '../i18n';
 import { enter, exit, layout } from '../motion';
 import { todayOf } from '../schedule';
 import { COLORS, useStore, type Habit, type NewHabit } from '../store';
@@ -20,10 +21,10 @@ import { useLayout, useTheme, withAlpha, type Theme } from '../theme';
 import { useToday } from '../useToday';
 
 function greeting(hour: number) {
-  if (hour < 5) return 'Still up?';
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (hour < 5) return t('Still up?');
+  if (hour < 12) return t('Good morning');
+  if (hour < 18) return t('Good afternoon');
+  return t('Good evening');
 }
 
 function Progress({ done, total, theme }: { done: number; total: number; theme: Theme }) {
@@ -37,7 +38,7 @@ function Progress({ done, total, theme }: { done: number; total: number; theme: 
     <View style={styles.progress}>
       <View style={styles.progressLabels}>
         <Text style={[styles.progressText, { color: theme.text }]}>
-          {total === 0 ? 'Nothing due today' : allDone ? 'All done today' : `${done} of ${total} done today`}
+          {total === 0 ? t('Nothing due today') : allDone ? t('All done today') : t('{done} of {total} done today', { done, total })}
         </Text>
         {allDone && <Icon name="flame" size={16} color={theme.accent} filled />}
       </View>
@@ -56,10 +57,10 @@ function Progress({ done, total, theme }: { done: number; total: number; theme: 
   );
 }
 
-const POINTS: { icon: IconName; text: string }[] = [
-  { icon: 'check', text: 'Tick a habit off each day you do it, or count up to a daily goal.' },
-  { icon: 'flame', text: 'Streaks grow day by day. Skip or pause a day without breaking them.' },
-  { icon: 'lock', text: 'No account needed: everything stays on this device.' },
+const points = (): { icon: IconName; text: string }[] => [
+  { icon: 'check', text: t('Tick a habit off each day you do it, or count up to a daily goal.') },
+  { icon: 'flame', text: t('Streaks grow day by day. Skip or pause a day without breaking them.') },
+  { icon: 'lock', text: t('No account needed: everything stays on this device.') },
 ];
 
 /** First run: what Streaks does, and ready-made habits to add with one tap. */
@@ -70,10 +71,10 @@ function Welcome({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) =>
         <Icon name="flame" size={34} color={theme.accent} filled />
       </View>
       <Text style={[styles.emptyTitle, { color: theme.text }]} accessibilityRole="header">
-        Welcome to Streaks
+        {t('Welcome to Streaks')}
       </Text>
       <View style={styles.points}>
-        {POINTS.map((p) => (
+        {points().map((p) => (
           <View key={p.icon} style={styles.point}>
             <View style={[styles.pointIcon, { backgroundColor: theme.card, borderColor: theme.border }]}>
               <Icon name={p.icon} size={16} color={theme.accent} filled={p.icon === 'flame'} />
@@ -82,7 +83,7 @@ function Welcome({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) =>
           </View>
         ))}
       </View>
-      <Text style={[styles.ideasTitle, { color: theme.muted }]}>START WITH AN IDEA, OR CREATE YOUR OWN BELOW</Text>
+      <Text style={[styles.ideasTitle, { color: theme.muted }]}>{t('Start with an idea, or create your own below').toUpperCase()}</Text>
       <TemplateChips theme={theme} onPick={onPick} />
     </View>
   );
@@ -130,7 +131,7 @@ export default function Home() {
   const states = active.map((h) => todayOf(h, today));
   const due = states.filter((s) => s.due).length;
   const doneToday = states.filter((s) => s.due && s.done).length;
-  const dateLabel = fromKey(today).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  const dateLabel = fromKey(today).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
 
   const { shown, hidden } = arrangeHome(active, today, settings);
   const list = revealed ? [...shown, ...hidden] : shown;
@@ -171,8 +172,8 @@ export default function Home() {
               Streaks
             </Text>
           </View>
-          {active.length > 0 && <HeaderButton href="/insights" icon="chart" label="Insights" theme={theme} />}
-          <HeaderButton href="/settings" icon="settings" label="Settings" theme={theme} />
+          {active.length > 0 && <HeaderButton href="/insights" icon="chart" label={t('Insights')} theme={theme} />}
+          <HeaderButton href="/settings" icon="settings" label={t('Settings')} theme={theme} />
         </View>
 
         {onVacation && (
@@ -183,7 +184,7 @@ export default function Home() {
             style={[styles.allClear, { backgroundColor: theme.card, borderColor: theme.border }]}
           >
             <Icon name="pause" size={20} color={theme.accent} strokeWidth={2.6} />
-            <Text style={[styles.allClearText, { color: theme.text }]}>On a break until {shortDate(vacationEnd)}. Your streaks are safe.</Text>
+            <Text style={[styles.allClearText, { color: theme.text }]}>{t('On a break until {date}. Your streaks are safe.', { date: shortDate(vacationEnd) })}</Text>
             <Pressable
               onPress={() => {
                 tap();
@@ -192,7 +193,7 @@ export default function Home() {
               accessibilityRole="button"
               hitSlop={6}
             >
-              <Text style={[styles.footerText, { color: theme.accent }]}>End break</Text>
+              <Text style={[styles.footerText, { color: theme.accent }]}>{t('End break')}</Text>
             </Pressable>
           </Reanimated.View>
         )}
@@ -218,7 +219,7 @@ export default function Home() {
               >
                 <Icon name="flame" size={22} color={theme.accent} filled />
                 <Text style={[styles.allClearText, { color: theme.text }]}>
-                  {due > 0 && doneToday === due ? 'All done for today. Nice work!' : 'Nothing left to do today.'}
+                  {due > 0 && doneToday === due ? t('All done for today. Nice work!') : t('Nothing left to do today.')}
                 </Text>
               </Reanimated.View>
             )}
@@ -226,7 +227,7 @@ export default function Home() {
               <Reanimated.View key={g.key} entering={enter} exiting={exit} layout={layout} style={styles.group}>
                 {settings.groupByTime && (
                   <Text style={[styles.groupTitle, { color: theme.muted }]} accessibilityRole="header">
-                    {GROUP_TITLES[g.key].toUpperCase()}
+                    {groupTitle(g.key).toUpperCase()}
                   </Text>
                 )}
                 <Reanimated.View layout={layout} style={[styles.list, wide && styles.grid]}>
@@ -247,7 +248,7 @@ export default function Home() {
               >
                 <Icon name={revealed ? 'arrow-up' : 'arrow-down'} size={15} color={theme.muted} />
                 <Text style={[styles.footerText, { color: theme.muted }]}>
-                  {revealed ? 'Hide' : 'Show'} {hidden.length} {hiddenLabel(settings.finished === 'hide', settings.showNotDue)}
+                  {hiddenLabel(revealed, hidden.length, settings.finished === 'hide', settings.showNotDue)}
                 </Text>
               </Pressable>
               </Reanimated.View>
@@ -267,16 +268,16 @@ export default function Home() {
 
         {(active.length > 1 || archived.length > 0) && (
           <Reanimated.View entering={enter} exiting={exit} layout={layout} style={styles.footer}>
-            {active.length > 1 && <FooterLink href="/reorder" icon="grip" label="Reorder" theme={theme} />}
+            {active.length > 1 && <FooterLink href="/reorder" icon="grip" label={t('Reorder')} theme={theme} />}
             {archived.length > 0 && (
-              <FooterLink href="/archived" icon="archive" label={`Archived (${archived.length})`} theme={theme} />
+              <FooterLink href="/archived" icon="archive" label={t('Archived ({n})', { n: archived.length })} theme={theme} />
             )}
           </Reanimated.View>
         )}
 
         {active.length > 0 && (
           <Reanimated.Text entering={enter} exiting={exit} layout={layout} style={[styles.tip, { color: theme.muted }]}>
-            Tip: press and hold a circle to skip a day you can’t do
+            {t('Tip: press and hold a circle to skip a day you can’t do')}
           </Reanimated.Text>
         )}
       </ScrollView>
@@ -284,17 +285,18 @@ export default function Home() {
   );
 }
 
-const GROUP_TITLES: Record<Group['key'], string> = {
-  morning: 'Morning',
-  afternoon: 'Afternoon',
-  evening: 'Evening',
-  anytime: 'Any time',
-};
+function groupTitle(key: Group['key']): string {
+  if (key === 'morning') return t('Morning');
+  if (key === 'afternoon') return t('Afternoon');
+  if (key === 'evening') return t('Evening');
+  return t('Any time');
+}
 
-/** "finished", "not due today", or "hidden" when both settings hide habits. */
-function hiddenLabel(hidingFinished: boolean, showNotDue: boolean): string {
-  if (hidingFinished && !showNotDue) return 'hidden';
-  return hidingFinished ? 'finished' : 'not due today';
+/** "Show 2 finished", "Hide 3 not due today", or "… hidden" when both settings hide habits. */
+function hiddenLabel(revealed: boolean, n: number, hidingFinished: boolean, showNotDue: boolean): string {
+  if (hidingFinished && !showNotDue) return revealed ? tn(n, 'Hide {n} hidden', 'Hide {n} hidden') : tn(n, 'Show {n} hidden', 'Show {n} hidden');
+  if (hidingFinished) return revealed ? tn(n, 'Hide {n} finished', 'Hide {n} finished') : tn(n, 'Show {n} finished', 'Show {n} finished');
+  return revealed ? tn(n, 'Hide {n} not due today', 'Hide {n} not due today') : tn(n, 'Show {n} not due today', 'Show {n} not due today');
 }
 
 const styles = StyleSheet.create({

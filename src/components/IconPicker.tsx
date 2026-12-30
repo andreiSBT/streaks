@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { tap } from '../haptics';
+import { t } from '../i18n';
 import { withAlpha, type Theme } from '../theme';
 import { Icon } from './Icon';
 
@@ -17,11 +18,11 @@ export function IconPicker({ value, onChange, color, theme }: Props) {
   const ring = (on: boolean) => (on ? { borderColor: color, backgroundColor: withAlpha(color, 0.12) } : { borderColor: 'transparent' });
 
   return (
-    <View style={styles.grid} accessibilityRole="radiogroup" accessibilityLabel="Icon">
+    <View style={styles.grid} accessibilityRole="radiogroup" accessibilityLabel={t('Icon')}>
       <Pressable
         onPress={() => pick(undefined)}
         accessibilityRole="radio"
-        accessibilityLabel="No icon"
+        accessibilityLabel={t('No icon')}
         aria-checked={!value}
         style={({ pressed }) => [styles.cell, ring(!value), { opacity: pressed ? 0.6 : 1 }]}
       >

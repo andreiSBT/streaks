@@ -4,6 +4,7 @@ import Reanimated from 'react-native-reanimated';
 
 import { nativeDriver } from '../animation';
 import { labelOf } from '../habitOps';
+import { t, tn } from '../i18n';
 import { enter, exit, popIn } from '../motion';
 import { success } from '../haptics';
 import { milestoneToCelebrate, milestonesFor, streakOf, unitOf } from '../schedule';
@@ -121,6 +122,11 @@ export function Celebration() {
   if (!shown) return null;
   const { habit, milestone } = shown;
   const unit = unitOf(habit);
+  const [before, after] = (
+    unit === 'week'
+      ? tn(milestone, "You've kept {name} going for {n} week in a row. Keep it up!", "You've kept {name} going for {n} weeks in a row. Keep it up!")
+      : tn(milestone, "You've kept {name} going for {n} day in a row. Keep it up!", "You've kept {name} going for {n} days in a row. Keep it up!")
+  ).split('{name}');
   const dismiss = () => {
     const { current } = streakOf(habit, today);
     markCelebrated(habit.id, milestonesFor(unit).filter((m) => m <= Math.max(current, milestone)));
@@ -134,21 +140,21 @@ export function Celebration() {
         <View style={[styles.medal, { backgroundColor: withAlpha(habit.color, 0.15) }]}>
           <Icon name="flame" size={44} color={habit.color} filled />
         </View>
-        <Text style={[styles.kicker, { color: habit.color }]}>Milestone unlocked</Text>
+        <Text style={[styles.kicker, { color: habit.color }]}>{t('Milestone unlocked')}</Text>
         <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
-          {milestone}-{unit} streak!
+          {unit === 'week' ? tn(milestone, '{n}-week streak!', '{n}-week streak!') : tn(milestone, '{n}-day streak!', '{n}-day streak!')}
         </Text>
         <Text style={[styles.body, { color: theme.muted }]}>
-          {"You've kept "}
-          <Text style={{ color: theme.text, fontWeight: '700' }}>{labelOf(habit)}</Text> going for {milestone} {unit}s in a
-          row. Keep it up!
+          {before}
+          <Text style={{ color: theme.text, fontWeight: '700' }}>{labelOf(habit)}</Text>
+          {after}
         </Text>
         <Pressable
           onPress={dismiss}
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, { backgroundColor: habit.color, opacity: pressed ? 0.85 : 1 }]}
         >
-          <Text style={styles.buttonText}>Keep going</Text>
+          <Text style={styles.buttonText}>{t('Keep going')}</Text>
         </Pressable>
       </Reanimated.View>
     </Reanimated.View>

@@ -3,6 +3,7 @@ import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { unlock } from '../appLock';
+import { t } from '../i18n';
 import { exit } from '../motion';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
@@ -79,8 +80,8 @@ export function LockScreen() {
       <View style={[styles.icon, { backgroundColor: theme.card, borderColor: theme.border }]}>
         <Icon name="lock" size={30} color={theme.accent} />
       </View>
-      <Text style={[styles.title, { color: theme.text }]}>Streaks is locked</Text>
-      {locked && !hidden && <Button label="Unlock" icon="lock" tone="primary" theme={theme} onPress={tryUnlock} style={styles.button} />}
+      <Text style={[styles.title, { color: theme.text }]}>{t('Streaks is locked')}</Text>
+      {locked && !hidden && <Button label={t('Unlock')} icon="lock" tone="primary" theme={theme} onPress={tryUnlock} style={styles.button} />}
     </Animated.View>
   );
 }

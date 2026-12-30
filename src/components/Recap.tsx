@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { tap } from '../haptics';
+import { language, t, tn } from '../i18n';
 import { enter } from '../motion';
 import { recap, recapText, shiftPeriod, type Period } from '../recap';
 import { imageActionLabel, shareText, shareViewImage } from '../shareImage';
@@ -11,17 +12,14 @@ import { withAlpha, type Theme } from '../theme';
 import { Icon } from './Icon';
 import { Button, Section, Segmented } from './ui';
 
-const KINDS: { value: Period['kind']; label: string }[] = [
-  { value: 'month', label: 'Month' },
-  { value: 'year', label: 'Year' },
-];
-
 /** A month or year in numbers, as a card that can be shared or saved as an image. */
 export function RecapSection({ habits, today, theme }: { habits: Habit[]; today: string; theme: Theme }) {
   const [period, setPeriod] = useState<Period>({ kind: 'month', anchor: today });
   const [status, setStatus] = useState('');
   const card = useRef<ComponentRef<typeof View>>(null);
-  const r = useMemo(() => recap(habits, period, today), [habits, period, today]);
+  const lang = language();
+  // `lang` is a dependency because the title (a month name) is in the current language.
+  const r = useMemo(() => recap(habits, period, today), [habits, period, today, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const atLatest = r.to >= today;
   const pct = (n: number) => `${Math.round(n * 100)}%`;
   const earlier = recap(habits, shiftPeriod(period, -1), today).hasData;
@@ -32,18 +30,23 @@ export function RecapSection({ habits, today, theme }: { habits: Habit[]; today:
   };
 
   const tiles: { value: string; label: string }[] = [
-    { value: String(r.checkins), label: `check-in${r.checkins === 1 ? '' : 's'}` },
-    { value: r.rate === null ? '—' : pct(r.rate), label: 'completion' },
-    { value: String(r.perfectDays), label: `perfect day${r.perfectDays === 1 ? '' : 's'}` },
-    r.cleanDays > 0 ? { value: String(r.cleanDays), label: 'clean days' } : { value: String(r.notes), label: `note${r.notes === 1 ? '' : 's'}` },
+    { value: String(r.checkins), label: tn(r.checkins, 'check-in', 'check-ins') },
+    { value: r.rate === null ? '—' : pct(r.rate), label: t('completion') },
+    { value: String(r.perfectDays), label: tn(r.perfectDays, 'perfect day', 'perfect days') },
+    r.cleanDays > 0
+      ? { value: String(r.cleanDays), label: tn(r.cleanDays, 'clean day', 'clean days') }
+      : { value: String(r.notes), label: tn(r.notes, 'note', 'notes') },
   ];
 
   return (
-    <Section title="Recap" theme={theme} footer="Perfect days are days you did everything that was due. Share it, or save it as an image.">
+    <Section title={t('Recap')} theme={theme} footer={t('Perfect days are days you did everything that was due. Share it, or save it as an image.')}>
       <View style={styles.padded}>
         <View style={styles.nav}>
           <Segmented
-            options={KINDS}
+            options={[
+              { value: 'month', label: t('Month') },
+              { value: 'year', label: t('Year') },
+            ]}
             value={period.kind}
             onChange={(kind) => {
               tap();
@@ -56,7 +59,7 @@ export function RecapSection({ habits, today, theme }: { habits: Habit[]; today:
               onPress={() => setPeriod((p) => shiftPeriod(p, -1))}
               disabled={!earlier}
               accessibilityRole="button"
-              accessibilityLabel={`Previous ${period.kind}`}
+              accessibilityLabel={period.kind === 'month' ? t('Previous month') : t('Previous year')}
               style={[styles.arrow, { borderColor: theme.border, opacity: earlier ? 1 : 0.35 }]}
             >
               <Icon name="chevron-left" size={16} color={theme.text} />
@@ -65,7 +68,7 @@ export function RecapSection({ habits, today, theme }: { habits: Habit[]; today:
               onPress={() => setPeriod((p) => shiftPeriod(p, 1))}
               disabled={atLatest}
               accessibilityRole="button"
-              accessibilityLabel={`Next ${period.kind}`}
+              accessibilityLabel={period.kind === 'month' ? t('Next month') : t('Next year')}
               style={[styles.arrow, { borderColor: theme.border, opacity: atLatest ? 0.35 : 1 }]}
             >
               <Icon name="chevron-right" size={16} color={theme.text} />
@@ -84,10 +87,10 @@ export function RecapSection({ habits, today, theme }: { habits: Habit[]; today:
             {r.hasData ? (
               <>
                 <View style={styles.grid}>
-                  {tiles.map((t) => (
-                    <View key={t.label} style={styles.tile}>
-                      <Text style={[styles.value, { color: theme.text }]}>{t.value}</Text>
-                      <Text style={[styles.label, { color: theme.muted }]}>{t.label}</Text>
+                  {tiles.map((tile) => (
+                    <View key={tile.label} style={styles.tile}>
+                      <Text style={[styles.value, { color: theme.text }]}>{tile.value}</Text>
+                      <Text style={[styles.label, { color: theme.muted }]}>{tile.label}</Text>
                     </View>
                   ))}
                 </View>
@@ -95,32 +98,32 @@ export function RecapSection({ habits, today, theme }: { habits: Habit[]; today:
                   <View style={[styles.top, { borderTopColor: withAlpha(theme.accent, 0.25) }]}>
                     <View style={[styles.dot, { backgroundColor: r.top.color }]} />
                     <Text style={[styles.topText, { color: theme.text }]} numberOfLines={1}>
-                      Most consistent: {r.top.name} · {pct(r.top.rate)}
+                      {t('Most consistent: {name} · {pct}', { name: r.top.name, pct: pct(r.top.rate) })}
                     </Text>
                   </View>
                 )}
               </>
             ) : (
-              <Text style={[styles.label, { color: theme.muted }]}>No habits yet in this {period.kind}.</Text>
+              <Text style={[styles.label, { color: theme.muted }]}>{period.kind === 'month' ? t('No habits yet in this month.') : t('No habits yet in this year.')}</Text>
             )}
           </View>
         </Animated.View>
 
         <View style={styles.actions}>
           <Button
-            label="Share"
+            label={t('Share')}
             icon="share"
             theme={theme}
             disabled={!r.hasData}
             style={styles.flex}
             onPress={() =>
               shareText(recapText(r))
-                .then((how) => how === 'copied' && flash('Copied to the clipboard.'))
-                .catch(() => flash("Couldn't share."))
+                .then((how) => how === 'copied' && flash(t('Copied to the clipboard.')))
+                .catch(() => flash(t("Couldn't share.")))
             }
           />
           <Button
-            label={imageActionLabel}
+            label={t(imageActionLabel)}
             icon="download"
             theme={theme}
             disabled={!r.hasData}
@@ -128,8 +131,8 @@ export function RecapSection({ habits, today, theme }: { habits: Habit[]; today:
             onPress={() =>
               card.current &&
               shareViewImage(card.current, `streaks-${r.title.replace(/\s+/g, '-').toLowerCase()}`)
-                .then((how) => how === 'unavailable' && flash("Sharing isn't available on this device."))
-                .catch(() => flash("Couldn't create the image."))
+                .then((how) => how === 'unavailable' && flash(t("Sharing isn't available on this device.")))
+                .catch(() => flash(t("Couldn't create the image.")))
             }
           />
         </View>

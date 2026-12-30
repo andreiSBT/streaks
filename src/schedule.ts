@@ -1,7 +1,8 @@
 // Streak, completion and "today" logic that respects each habit's schedule,
 // daily goal and skipped days. Pure functions, unit-tested in schedule.test.ts.
 
-import { addDays, fromKey, startOfWeek, toKey } from './dates.ts';
+import { addDays, fromKey, startOfWeek, toKey, weekdayNames } from './dates.ts';
+import { t, tn } from './i18n.ts';
 import type { Habit, Schedule } from './types.ts';
 
 export type Unit = 'day' | 'week';
@@ -140,7 +141,7 @@ export function completionRate(h: Habit, today: string): Rate {
       total++;
       if (!slips.has(d)) clean++;
     }
-    return { rate: total ? clean / total : 0, label: 'Clean days, last 30' };
+    return { rate: total ? clean / total : 0, label: t('Clean days, last 30') };
   }
   const done = new Set(h.done);
   const skips = new Set(h.skips ?? []);
@@ -165,7 +166,7 @@ export function completionRate(h: Habit, today: string): Rate {
       target += t;
       hit += Math.min(doneCount, t);
     }
-    return { rate: target ? hit / target : 0, label: 'Last 4 weeks' };
+    return { rate: target ? hit / target : 0, label: t('Last 4 weeks') };
   }
 
   let hit = 0;
@@ -180,7 +181,7 @@ export function completionRate(h: Habit, today: string): Rate {
       due++; // Today only counts once it's done, so mornings aren't penalised.
     }
   }
-  return { rate: due ? hit / due : 0, label: 'Last 30 days' };
+  return { rate: due ? hit / due : 0, label: t('Last 30 days') };
 }
 
 export type DayState = 'done' | 'partial' | 'skipped' | 'rest' | 'empty' | 'slipped';
@@ -243,20 +244,21 @@ export function todayOf(h: Habit, today: string): Today {
 
 /** Plain-language schedule, e.g. "Every day", "Mon, Wed, Fri", "3 times a week". */
 export function describeSchedule(schedule: Schedule): string {
-  if (schedule.kind === 'weekly') return schedule.times === 1 ? 'Once a week' : `${schedule.times} times a week`;
+  if (schedule.kind === 'weekly') return tn(schedule.times, 'Once a week', '{n} times a week');
   if (schedule.kind === 'weekdays') {
     const days = [...schedule.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-    if (days.length === 7) return 'Every day';
-    if (days.length === 5 && !days.includes(0) && !days.includes(6)) return 'Weekdays';
-    if (days.length === 2 && days.includes(0) && days.includes(6)) return 'Weekends';
-    return days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
+    if (days.length === 7) return t('Every day');
+    if (days.length === 5 && !days.includes(0) && !days.includes(6)) return t('Weekdays');
+    if (days.length === 2 && days.includes(0) && days.includes(6)) return t('Weekends');
+    const names = weekdayNames();
+    return days.map((d) => names[d]).join(', ');
   }
-  return 'Every day';
+  return t('Every day');
 }
 
 /** "5 days" / "1 week". */
 export function formatStreak(n: number, unit: Unit): string {
-  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+  return unit === 'week' ? tn(n, '{n} week', '{n} weeks') : tn(n, '{n} day', '{n} days');
 }
 
 /**

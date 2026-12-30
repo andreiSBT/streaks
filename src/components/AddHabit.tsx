@@ -4,9 +4,10 @@ import Animated from 'react-native-reanimated';
 
 import { stepGoal, GOAL_MAX, UNIT_MAX, TIMER_MAX } from '../habitOps';
 import { tap } from '../haptics';
+import { t } from '../i18n';
 import { enter, exit, layout } from '../motion';
 import { COLORS, type NewHabit } from '../store';
-import { describeTemplate, TEMPLATES } from '../templates';
+import { describeTemplate, templates } from '../templates';
 import type { Theme } from '../theme';
 import type { Schedule, TimeOfDay } from '../types';
 import { ColorPicker } from './ColorPicker';
@@ -26,17 +27,17 @@ type Props = {
 const DAILY: Schedule = { kind: 'daily' };
 
 type Kind = 'build' | 'quit';
-const KINDS: { value: Kind; label: string }[] = [
-  { value: 'build', label: 'To build' },
-  { value: 'quit', label: 'To quit' },
+const kinds = (): { value: Kind; label: string }[] => [
+  { value: 'build', label: t('To build') },
+  { value: 'quit', label: t('To quit') },
 ];
 
 export type TimeChoice = TimeOfDay | 'any';
-export const TIME_CHOICES: { value: TimeChoice; label: string }[] = [
-  { value: 'any', label: 'Any' },
-  { value: 'morning', label: 'Morning' },
-  { value: 'afternoon', label: 'Afternoon' },
-  { value: 'evening', label: 'Evening' },
+export const timeChoices = (): { value: TimeChoice; label: string }[] => [
+  { value: 'any', label: t('Any') },
+  { value: 'morning', label: t('Morning') },
+  { value: 'afternoon', label: t('Afternoon') },
+  { value: 'evening', label: t('Evening') },
 ];
 
 /** Timer lengths: 1–10 minutes by 1, then by 5. 0 = no timer. */
@@ -45,30 +46,30 @@ export function stepTimer(v: number, dir: 1 | -1): number {
   return v <= 10 ? v - 1 : v - 5;
 }
 
-export const formatGoal = (n: number, unit?: string) => (n === 1 ? 'Once' : unit ? `${n} ${unit}` : `${n}×`);
+export const formatGoal = (n: number, unit?: string) => (n === 1 ? t('Once') : unit ? `${n} ${unit}` : `${n}×`);
 
 /** Ready-made habits; one tap adds one. */
 export function TemplateChips({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) => void }) {
   return (
     <View style={styles.chips}>
-      {TEMPLATES.map((t) => (
+      {templates().map((tpl) => (
         <Pressable
-          key={t.name}
+          key={tpl.name}
           onPress={() => {
             tap();
-            onPick(t);
+            onPick(tpl);
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Add ${t.name}: ${describeTemplate(t)}`}
+          accessibilityLabel={t('Add {name}: {detail}', { name: tpl.name, detail: describeTemplate(tpl) })}
           style={({ pressed, hovered }: PressState) => [
             styles.chip,
             { borderColor: hovered ? theme.muted : theme.border, backgroundColor: theme.card, opacity: pressed ? 0.6 : 1 },
           ]}
         >
-          <Text style={styles.chipIcon}>{t.icon}</Text>
+          <Text style={styles.chipIcon}>{tpl.icon}</Text>
           <View>
-            <Text style={[styles.chipText, { color: theme.text }]}>{t.name}</Text>
-            <Text style={[styles.chipDetail, { color: theme.muted }]}>{describeTemplate(t)}</Text>
+            <Text style={[styles.chipText, { color: theme.text }]}>{tpl.name}</Text>
+            <Text style={[styles.chipDetail, { color: theme.muted }]}>{describeTemplate(tpl)}</Text>
           </View>
         </Pressable>
       ))}
@@ -131,7 +132,7 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
           ]}
         >
           <Icon name="plus" size={18} color={theme.muted} />
-          <Text style={[styles.collapsedText, { color: theme.muted }]}>New habit</Text>
+          <Text style={[styles.collapsedText, { color: theme.muted }]}>{t('New habit')}</Text>
         </Pressable>
       </Animated.View>
     );
@@ -145,18 +146,18 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
           value={name}
           onChangeText={setName}
           onSubmitEditing={submit}
-          placeholder={quit ? 'e.g. No snacks after dinner' : 'e.g. Read 10 pages'}
+          placeholder={quit ? t('e.g. No snacks after dinner') : t('e.g. Read 10 pages')}
           placeholderTextColor={theme.muted}
           returnKeyType="done"
           maxLength={60}
-          accessibilityLabel="New habit name"
+          accessibilityLabel={t('New habit name')}
           style={[styles.input, { color: theme.text, borderColor: theme.border }]}
         />
         <Pressable
           onPress={close}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Cancel"
+          accessibilityLabel={t('Cancel')}
           style={[styles.close, { backgroundColor: theme.empty }]}
         >
           <Icon name="x" size={16} color={theme.muted} strokeWidth={2.4} />
@@ -164,9 +165,9 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
       </View>
 
       <Animated.View layout={layout} style={styles.kindRow}>
-        <Text style={[styles.goalLabel, { color: theme.text }]}>A habit</Text>
+        <Text style={[styles.goalLabel, { color: theme.text }]}>{t('A habit')}</Text>
         <Segmented
-          options={KINDS}
+          options={kinds()}
           value={kind}
           onChange={(k) => {
             tap();
@@ -177,17 +178,17 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
       </Animated.View>
       {quit && (
         <Animated.Text entering={enter} exiting={exit} layout={layout} style={[styles.hint, { color: theme.muted }]}>
-          Counts the days since you last slipped. Tap its circle on a day you slip.
+          {t('Counts the days since you last slipped. Tap its circle on a day you slip.')}
         </Animated.Text>
       )}
 
       {!name.trim() && (
         <Animated.View entering={enter} exiting={exit} layout={layout} style={styles.ideas}>
-          <Text style={[styles.ideasTitle, { color: theme.muted }]}>OR PICK AN IDEA</Text>
+          <Text style={[styles.ideasTitle, { color: theme.muted }]}>{t('Or pick an idea').toUpperCase()}</Text>
           <TemplateChips
             theme={theme}
-            onPick={(t) => {
-              onAdd(t);
+            onPick={(tpl) => {
+              onAdd(tpl);
               close();
             }}
           />
@@ -199,7 +200,7 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
           <Animated.View entering={enter} exiting={exit} layout={layout} style={[styles.more, { borderColor: theme.border }]}>
             <ScheduleEditor value={schedule} onChange={setSchedule} color={color} theme={theme} />
             <View style={styles.goalRow}>
-              <Text style={[styles.goalLabel, { color: theme.text }]}>Daily goal</Text>
+              <Text style={[styles.goalLabel, { color: theme.text }]}>{t('Daily goal')}</Text>
               <Stepper
                 value={goal}
                 min={1}
@@ -211,26 +212,26 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
                 }}
                 theme={theme}
                 format={(n) => formatGoal(n, unit.trim())}
-                label="daily goal"
+                label={t('daily goal')}
               />
             </View>
             {goal > 1 && (
               <Animated.View entering={enter} exiting={exit} style={styles.goalRow}>
-                <Text style={[styles.goalLabel, { color: theme.text }]}>Counted in</Text>
+                <Text style={[styles.goalLabel, { color: theme.text }]}>{t('Counted in')}</Text>
                 <TextInput
                   value={unit}
                   onChangeText={setUnit}
-                  placeholder="times, glasses, min…"
+                  placeholder={t('times, glasses, min…')}
                   placeholderTextColor={theme.muted}
                   maxLength={UNIT_MAX}
-                  accessibilityLabel="Unit"
+                  accessibilityLabel={t('Unit')}
                   style={[styles.input, styles.unitInput, { color: theme.text, borderColor: theme.border }]}
                 />
               </Animated.View>
             )}
-            <Text style={[styles.goalLabel, { color: theme.text }]}>Time of day</Text>
+            <Text style={[styles.goalLabel, { color: theme.text }]}>{t('Time of day')}</Text>
             <Segmented
-              options={TIME_CHOICES}
+              options={timeChoices()}
               value={time}
               onChange={(v) => {
                 tap();
@@ -239,7 +240,7 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
               theme={theme}
             />
             <View style={styles.goalRow}>
-              <Text style={[styles.goalLabel, { color: theme.text }]}>Timer</Text>
+              <Text style={[styles.goalLabel, { color: theme.text }]}>{t('Timer')}</Text>
               <Stepper
                 value={timer}
                 min={0}
@@ -250,14 +251,14 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
                   setTimer(n);
                 }}
                 theme={theme}
-                format={(n) => (n === 0 ? 'Off' : `${n} min`)}
-                label="timer length"
+                format={(n) => (n === 0 ? t('Off') : t('{n} min', { n }))}
+                label={t('timer length')}
               />
             </View>
           </Animated.View>
         ) : (
           <Pressable onPress={() => setMore(true)} accessibilityRole="button" hitSlop={6} style={styles.moreLink}>
-            <Text style={[styles.moreText, { color: theme.muted }]}>More options: schedule, goal, time and timer</Text>
+            <Text style={[styles.moreText, { color: theme.muted }]}>{t('More options: schedule, goal, time and timer')}</Text>
             <Icon name="chevron-right" size={15} color={theme.muted} />
           </Pressable>
         ))}
@@ -268,9 +269,9 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
           disabled={!canAdd}
           style={({ pressed }) => [styles.add, { backgroundColor: color, opacity: !canAdd ? 0.4 : pressed ? 0.8 : 1 }]}
           accessibilityRole="button"
-          accessibilityLabel="Add habit"
+          accessibilityLabel={t('Add habit')}
         >
-          <Text style={styles.addText}>Add</Text>
+          <Text style={styles.addText}>{t('Add')}</Text>
         </Pressable>
       </Animated.View>
     </Animated.View>

@@ -12,6 +12,7 @@ import { Toggle } from '../components/Toggle';
 import { Button, Row, Section, Segmented, Stepper } from '../components/ui';
 import { addDays, shortDate } from '../dates';
 import { pausedOn } from '../habitOps';
+import { t, tn, type LanguageSetting } from '../i18n';
 import { useToday } from '../useToday';
 import { hapticsSupported, tap } from '../haptics';
 import { desktop } from '../desktop';
@@ -21,45 +22,53 @@ import { ensurePermission, needsHomeScreen, reminderMode, remindersSupported, us
 import { parseBackup, useStore, type FinishedSetting, type Habit, type Settings, type ThemeSetting } from '../store';
 import { useTheme } from '../theme';
 
-const THEMES: { value: ThemeSetting; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+// Built when rendered, so the labels follow the language setting.
+const themes = (): { value: ThemeSetting; label: string }[] => [
+  { value: 'system', label: t('System') },
+  { value: 'light', label: t('Light') },
+  { value: 'dark', label: t('Dark') },
 ];
 
-const FINISHED: { value: FinishedSetting; label: string }[] = [
-  { value: 'stay', label: 'Keep' },
-  { value: 'bottom', label: 'Bottom' },
-  { value: 'hide', label: 'Hide' },
+// Each language is named in itself, whatever the current language.
+const languages = (): { value: LanguageSetting; label: string }[] => [
+  { value: 'system', label: t('System') },
+  { value: 'en', label: 'English' },
+  { value: 'ro', label: 'Română' },
 ];
 
-const WEEK_STARTS: { value: 'mon' | 'sun'; label: string }[] = [
-  { value: 'mon', label: 'Monday' },
-  { value: 'sun', label: 'Sunday' },
+const finishedOptions = (): { value: FinishedSetting; label: string }[] => [
+  { value: 'stay', label: t('Keep') },
+  { value: 'bottom', label: t('Bottom') },
+  { value: 'hide', label: t('Hide') },
 ];
 
-const DENIED =
+const weekStarts = (): { value: 'mon' | 'sun'; label: string }[] => [
+  { value: 'mon', label: t('Monday') },
+  { value: 'sun', label: t('Sunday') },
+];
+
+const denied = () =>
   reminderMode === 'native'
-    ? 'Notifications are turned off for Streaks. Allow them in your device settings.'
-    : 'Notifications are blocked for Streaks. Allow them in your browser or system settings, then try again.';
+    ? t('Notifications are turned off for Streaks. Allow them in your device settings.')
+    : t('Notifications are blocked for Streaks. Allow them in your browser or system settings, then try again.');
 
 function reminderFooter(pushStatus: string): string {
-  const what = "Lists what's left each day, and stays quiet on days you've finished everything. For a reminder about one habit, open it and set one there.";
+  const what = t("Lists what's left each day, and stays quiet on days you've finished everything. For a reminder about one habit, open it and set one there.");
   switch (reminderMode) {
     case 'native':
       return what;
     case 'desktop':
-      return `${what} Streaks keeps running in the background after you close its window, so reminders still arrive.`;
+      return `${what} ${t('Streaks keeps running in the background after you close its window, so reminders still arrive.')}`;
     case 'push':
       return pushStatus === 'error'
-        ? `${what} Couldn't reach the reminder server, so for now reminders only arrive while Streaks is open.`
-        : `${what} Arrives even when Streaks is closed.`;
+        ? `${what} ${t("Couldn't reach the reminder server, so for now reminders only arrive while Streaks is open.")}`
+        : `${what} ${t('Arrives even when Streaks is closed.')}`;
     case 'while-open':
       return needsHomeScreen
-        ? `${what} On iPhone and iPad, add Streaks to your Home Screen (Share, then Add to Home Screen) to get reminders while it's closed. Until then they only arrive while it's open.`
-        : `${what} This browser only shows reminders while Streaks is open.`;
+        ? `${what} ${t("On iPhone and iPad, add Streaks to your Home Screen (Share, then Add to Home Screen) to get reminders while it's closed. Until then they only arrive while it's open.")}`
+        : `${what} ${t('This browser only shows reminders while Streaks is open.')}`;
     default:
-      return "This browser can't show notifications. Reminders work in the iOS, Android and desktop apps, and in most browsers.";
+      return t("This browser can't show notifications. Reminders work in the iOS, Android and desktop apps, and in most browsers.");
   }
 }
 
@@ -71,8 +80,8 @@ function OpenAtLogin({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, []);
   if (value === null) return null;
   return (
-    <Section title="Desktop app" theme={theme} footer="Starts Streaks in the background when you log in, so reminders arrive after a restart too.">
-      <Row label="Open at login" theme={theme} last>
+    <Section title={t('Desktop app')} theme={theme} footer={t('Starts Streaks in the background when you log in, so reminders arrive after a restart too.')}>
+      <Row label={t('Open at login')} theme={theme} last>
         <Toggle
           value={value}
           onChange={(next) => {
@@ -80,7 +89,7 @@ function OpenAtLogin({ theme }: { theme: ReturnType<typeof useTheme> }) {
             desktop?.setOpenAtLogin(next).catch(() => setValue(!next));
           }}
           theme={theme}
-          label="Open at login"
+          label={t('Open at login')}
         />
       </Row>
     </Section>
@@ -96,8 +105,12 @@ function AppLockSection({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, []);
   if (!available && !settings.appLock) return null;
   return (
-    <Section title="Privacy" theme={theme} footer="Asks for Face ID, your fingerprint or your passcode when you open Streaks, and hides your habits in the app switcher.">
-      <Row label="App lock" theme={theme} last>
+    <Section
+      title={t('Privacy')}
+      theme={theme}
+      footer={t('Asks for Face ID, your fingerprint or your passcode when you open Streaks, and hides your habits in the app switcher.')}
+    >
+      <Row label={t('App lock')} theme={theme} last>
         <Toggle
           value={settings.appLock}
           onChange={async (on) => {
@@ -107,7 +120,7 @@ function AppLockSection({ theme }: { theme: ReturnType<typeof useTheme> }) {
             setSettings({ appLock: on });
           }}
           theme={theme}
-          label="App lock"
+          label={t('App lock')}
         />
       </Row>
     </Section>
@@ -126,7 +139,7 @@ export default function SettingsScreen() {
   const vacationEnd = onVacation ? pausable.map((h) => h.pause!.to).sort().at(-1)! : '';
   const { reminder } = settings;
   const pushStatus = usePushStatus();
-  const header = useScreenHeader(theme, 'Settings');
+  const header = useScreenHeader(theme, t('Settings'));
 
   const [status, setStatus] = useState<Status>(null);
   const [pending, setPending] = useState<Habit[] | null>(null);
@@ -148,7 +161,7 @@ export default function SettingsScreen() {
 
   const updateReminder = async (next: typeof reminder) => {
     if (next.enabled && !(await ensurePermission())) {
-      setStatus({ tone: 'error', text: DENIED });
+      setStatus({ tone: 'error', text: denied() });
       return;
     }
     // Scheduling follows the saved settings (see useReminders in _layout).
@@ -191,31 +204,42 @@ export default function SettingsScreen() {
         </Animated.Text>
       )}
 
-      <Section title="Appearance" theme={theme}>
-        <Row label="Theme" theme={theme}>
+      <Section title={t('Appearance')} theme={theme}>
+        <Row label={t('Theme')} theme={theme}>
           <Segmented
-            options={THEMES}
+            options={themes()}
             value={settings.theme}
-            onChange={(t) => {
+            onChange={(value) => {
               tap();
-              setSettings({ theme: t });
+              setSettings({ theme: value });
             }}
             theme={theme}
           />
         </Row>
-        <Row label="Show the last 7 days" theme={theme} last>
-          <Toggle value={settings.weekStrip} onChange={flip('weekStrip')} theme={theme} label="Show the last 7 days on each habit" />
+        <Row label={t('Language')} theme={theme}>
+          <Segmented
+            options={languages()}
+            value={settings.language}
+            onChange={(language) => {
+              tap();
+              setSettings({ language });
+            }}
+            theme={theme}
+          />
+        </Row>
+        <Row label={t('Show the last 7 days')} theme={theme} last>
+          <Toggle value={settings.weekStrip} onChange={flip('weekStrip')} theme={theme} label={t('Show the last 7 days on each habit')} />
         </Row>
       </Section>
 
       <Section
-        title="Home screen"
+        title={t('Home screen')}
         theme={theme}
-        footer="Not due today means a rest day, or a weekly habit that has already hit this week's target. Hidden habits are a tap away at the bottom of the list."
+        footer={t("Not due today means a rest day, or a weekly habit that has already hit this week's target. Hidden habits are a tap away at the bottom of the list.")}
       >
-        <Row label="Finished habits" theme={theme}>
+        <Row label={t('Finished habits')} theme={theme}>
           <Segmented
-            options={FINISHED}
+            options={finishedOptions()}
             value={settings.finished}
             onChange={(finished) => {
               tap();
@@ -224,28 +248,28 @@ export default function SettingsScreen() {
             theme={theme}
           />
         </Row>
-        <Row label="Show habits not due today" theme={theme}>
-          <Toggle value={settings.showNotDue} onChange={flip('showNotDue')} theme={theme} label="Show habits not due today" />
+        <Row label={t('Show habits not due today')} theme={theme}>
+          <Toggle value={settings.showNotDue} onChange={flip('showNotDue')} theme={theme} label={t('Show habits not due today')} />
         </Row>
-        <Row label="Group by time of day" theme={theme} last>
-          <Toggle value={settings.groupByTime} onChange={flip('groupByTime')} theme={theme} label="Group by time of day" />
+        <Row label={t('Group by time of day')} theme={theme} last>
+          <Toggle value={settings.groupByTime} onChange={flip('groupByTime')} theme={theme} label={t('Group by time of day')} />
         </Row>
       </Section>
 
       {pausable.length > 0 && (
         <Section
-          title="Vacation mode"
+          title={t('Vacation mode')}
           theme={theme}
           footer={
             onVacation
-              ? 'Ending the break early clears the rest of it, so today counts again.'
-              : 'Pauses every habit at once. Paused days are skipped, so streaks are kept and reminders stay quiet. Habits to quit keep counting.'
+              ? t('Ending the break early clears the rest of it, so today counts again.')
+              : t('Pauses every habit at once. Paused days are skipped, so streaks are kept and reminders stay quiet. Habits to quit keep counting.')
           }
         >
           {onVacation ? (
-            <Row label={`On a break until ${shortDate(vacationEnd)}`} theme={theme} last>
+            <Row label={t('On a break until {date}', { date: shortDate(vacationEnd) })} theme={theme} last>
               <Button
-                label="End break"
+                label={t('End break')}
                 icon="play"
                 theme={theme}
                 onPress={() => {
@@ -256,7 +280,7 @@ export default function SettingsScreen() {
             </Row>
           ) : (
             <>
-              <Row label="Length" theme={theme}>
+              <Row label={t('Length')} theme={theme}>
                 <Stepper
                   value={vacationDays}
                   min={1}
@@ -266,13 +290,13 @@ export default function SettingsScreen() {
                     setVacationDays(n);
                   }}
                   theme={theme}
-                  format={(n) => `${n} day${n === 1 ? '' : 's'}`}
-                  label="break length"
+                  format={(n) => tn(n, '{n} day', '{n} days')}
+                  label={t('break length')}
                 />
               </Row>
-              <Row label={`Until ${shortDate(addDays(today, vacationDays - 1))}`} theme={theme} last>
+              <Row label={t('Until {date}', { date: shortDate(addDays(today, vacationDays - 1)) })} theme={theme} last>
                 <Button
-                  label="Start break"
+                  label={t('Start break')}
                   icon="pause"
                   theme={theme}
                   onPress={() => {
@@ -286,10 +310,10 @@ export default function SettingsScreen() {
         </Section>
       )}
 
-      <Section title="Calendar" theme={theme} footer="Used for weekly habits, calendars and charts.">
-        <Row label="Week starts on" theme={theme} last>
+      <Section title={t('Calendar')} theme={theme} footer={t('Used for weekly habits, calendars and charts.')}>
+        <Row label={t('Week starts on')} theme={theme} last>
           <Segmented
-            options={WEEK_STARTS}
+            options={weekStarts()}
             value={settings.weekStart === 1 ? 'mon' : 'sun'}
             onChange={(v) => {
               tap();
@@ -300,29 +324,29 @@ export default function SettingsScreen() {
         </Row>
       </Section>
 
-      <Section title="Feedback" theme={theme}>
-        <Row label="Milestone celebrations" theme={theme} last={!hapticsSupported}>
-          <Toggle value={settings.celebrations} onChange={flip('celebrations')} theme={theme} label="Milestone celebrations" />
+      <Section title={t('Feedback')} theme={theme}>
+        <Row label={t('Milestone celebrations')} theme={theme} last={!hapticsSupported}>
+          <Toggle value={settings.celebrations} onChange={flip('celebrations')} theme={theme} label={t('Milestone celebrations')} />
         </Row>
         {hapticsSupported && (
-          <Row label="Haptics" theme={theme} last>
-            <Toggle value={settings.haptics} onChange={flip('haptics')} theme={theme} label="Haptics" />
+          <Row label={t('Haptics')} theme={theme} last>
+            <Toggle value={settings.haptics} onChange={flip('haptics')} theme={theme} label={t('Haptics')} />
           </Row>
         )}
       </Section>
 
-      <Section title="Reminders" theme={theme} footer={reminderFooter(pushStatus)}>
-        <Row label="Daily summary" theme={theme} last={!reminder.enabled}>
+      <Section title={t('Reminders')} theme={theme} footer={reminderFooter(pushStatus)}>
+        <Row label={t('Daily summary')} theme={theme} last={!reminder.enabled}>
           <Toggle
             value={reminder.enabled}
             disabled={!remindersSupported}
             onChange={(enabled) => updateReminder({ ...reminder, enabled })}
             theme={theme}
-            label="Daily summary"
+            label={t('Daily summary')}
           />
         </Row>
         {reminder.enabled && (
-          <Row label="Time" theme={theme} last>
+          <Row label={t('Time')} theme={theme} last>
             <Button label="−" theme={theme} onPress={() => shiftTime(-15)} style={styles.stepper} />
             <Text style={[styles.time, { color: theme.text }]}>{formatTime(reminder.hour, reminder.minute)}</Text>
             <Button label="+" theme={theme} onPress={() => shiftTime(15)} style={styles.stepper} />
@@ -335,40 +359,41 @@ export default function SettingsScreen() {
       <AppLockSection theme={theme} />
 
       <Section
-        title="Backup"
+        title={t('Backup')}
         theme={theme}
-        footer="Export saves a .json file you can keep anywhere. Import replaces your current habits with the ones in a backup file. To copy everything straight to a new phone or computer, use Move to another device."
+        footer={t('Export saves a .json file you can keep anywhere. Import replaces your current habits with the ones in a backup file. To copy everything straight to a new phone or computer, use Move to another device.')}
       >
         <View style={styles.padded}>
-          <Button label="Move to another device" icon="swap" theme={theme} onPress={() => router.push('/transfer')} />
+          <Button label={t('Move to another device')} icon="swap" theme={theme} onPress={() => router.push('/transfer')} />
           <View style={styles.buttonRow}>
             <Button
-              label="Export"
+              label={t('Export')}
               icon="download"
               theme={theme}
               disabled={habits.length === 0}
-              onPress={() => shareBackup(exportBackup()).catch(() => setStatus({ tone: 'error', text: "Couldn't export." }))}
+              onPress={() => shareBackup(exportBackup()).catch(() => setStatus({ tone: 'error', text: t("Couldn't export.") }))}
               style={styles.flex}
             />
-            <Button label="Import…" icon="upload" theme={theme} onPress={startImport} style={styles.flex} />
+            <Button label={t('Import…')} icon="upload" theme={theme} onPress={startImport} style={styles.flex} />
           </View>
 
           {pending && (
             <Animated.View entering={enter} exiting={exit} style={styles.confirm}>
               <Text style={[styles.confirmText, { color: theme.text }]}>
-                Replace your {habits.length} habit{habits.length === 1 ? '' : 's'} with the {pending.length} in this
-                backup?
+                {tn(habits.length, 'Replace your {n} habit with the {count} in this backup?', 'Replace your {n} habits with the {count} in this backup?', {
+                  count: pending.length,
+                })}
               </Text>
               <View style={styles.buttonRow}>
-                <Button label="Cancel" theme={theme} onPress={() => setPending(null)} style={styles.flex} />
+                <Button label={t('Cancel')} theme={theme} onPress={() => setPending(null)} style={styles.flex} />
                 <Button
-                  label="Replace"
+                  label={t('Replace')}
                   theme={theme}
                   tone="primary"
                   style={styles.flex}
                   onPress={() => {
                     replaceAll(pending);
-                    setStatus({ tone: 'ok', text: `Restored ${pending.length} habit${pending.length === 1 ? '' : 's'}.` });
+                    setStatus({ tone: 'ok', text: tn(pending.length, 'Restored {n} habit.', 'Restored {n} habits.') });
                     setPending(null);
                   }}
                 />
@@ -378,38 +403,38 @@ export default function SettingsScreen() {
         </View>
       </Section>
 
-      <Section title="Danger zone" theme={theme}>
+      <Section title={t('Danger zone')} theme={theme}>
         <View style={styles.padded}>
           {confirmReset ? (
             <Animated.View entering={enter} exiting={exit} style={styles.confirm}>
               <Text style={[styles.confirmText, { color: theme.text }]}>
-                {"Delete every habit and its history, and reset settings? This can't be undone."}
+                {t("Delete every habit and its history, and reset settings? This can't be undone.")}
               </Text>
               <View style={styles.buttonRow}>
-                <Button label="Cancel" theme={theme} onPress={() => setConfirmReset(false)} style={styles.flex} />
+                <Button label={t('Cancel')} theme={theme} onPress={() => setConfirmReset(false)} style={styles.flex} />
                 <Button
-                  label="Erase everything"
+                  label={t('Erase everything')}
                   theme={theme}
                   tone="danger"
                   style={styles.flex}
                   onPress={() => {
                     resetAll();
                     setConfirmReset(false);
-                    setStatus({ tone: 'ok', text: 'All data erased.' });
+                    setStatus({ tone: 'ok', text: t('All data erased.') });
                   }}
                 />
               </View>
             </Animated.View>
           ) : (
             <Animated.View entering={enter}>
-              <Button label="Erase all data" icon="trash" theme={theme} destructive onPress={() => setConfirmReset(true)} />
+              <Button label={t('Erase all data')} icon="trash" theme={theme} destructive onPress={() => setConfirmReset(true)} />
             </Animated.View>
           )}
         </View>
       </Section>
 
       <Text style={[styles.about, { color: theme.muted }]}>
-        Streaks {Constants.expoConfig?.version ?? ''} · Your data stays on this device.
+        Streaks {Constants.expoConfig?.version ?? ''} · {t('Your data stays on this device.')}
       </Text>
     </ScrollView>
   );

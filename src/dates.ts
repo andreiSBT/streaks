@@ -1,6 +1,8 @@
 // Dates are stored as local-time "YYYY-MM-DD" keys so a habit ticked at 23:59
 // stays on that calendar day regardless of time zone offsets.
 
+import { locale, t } from './i18n.ts';
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function toKey(date: Date): string {
@@ -26,8 +28,23 @@ export function lastDays(count: number, today = todayKey()): string[] {
   return Array.from({ length: count }, (_, i) => addDays(today, i - (count - 1)));
 }
 
+/** One-letter weekday names, Sunday first (JS weekday order). */
+export function weekdayLetters(): string[] {
+  return t('S M T W T F S').split(' ');
+}
+
+/** Short weekday names, Sunday first (JS weekday order). */
+export function weekdayNames(): string[] {
+  return t('Sun Mon Tue Wed Thu Fri Sat').split(' ');
+}
+
+/** Full weekday names, Sunday first (JS weekday order). */
+export function weekdayFullNames(): string[] {
+  return t('Sunday Monday Tuesday Wednesday Thursday Friday Saturday').split(' ');
+}
+
 export function weekdayLetter(key: string): string {
-  return 'SMTWTFS'[fromKey(key).getDay()];
+  return weekdayLetters()[fromKey(key).getDay()];
 }
 
 // The first day of the week, a user setting: 1 = Monday (default), 0 = Sunday.
@@ -74,5 +91,5 @@ export function msUntilNext(hour: number, minute: number, now = new Date()): num
 
 /** "Mar 4", or "Mar 4, 2025" with the year. */
 export function shortDate(day: string, withYear = false): string {
-  return fromKey(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
+  return fromKey(day).toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
 }

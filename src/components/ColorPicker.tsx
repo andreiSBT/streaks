@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { tap } from '../haptics';
+import { t } from '../i18n';
 import { COLORS } from '../store';
 import type { Theme } from '../theme';
 import { Icon } from './Icon';
@@ -20,7 +21,7 @@ type Props = { value: string; onChange: (color: string) => void; theme: Theme };
 
 export function ColorPicker({ value, onChange }: Props) {
   return (
-    <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Colour">
+    <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel={t('Colour')}>
       {COLORS.map((c) => {
         const selected = c === value;
         return (
@@ -32,7 +33,7 @@ export function ColorPicker({ value, onChange }: Props) {
             }}
             hitSlop={4}
             accessibilityRole="radio"
-            accessibilityLabel={NAMES[c] ?? c}
+            accessibilityLabel={NAMES[c] ? t(NAMES[c]) : c}
             aria-checked={selected}
             style={({ pressed }) => [styles.swatch, { backgroundColor: c }, pressed && styles.pressed]}
           >

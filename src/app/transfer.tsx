@@ -10,18 +10,17 @@ import { QrCode } from '../components/QrCode';
 import { Scanner, scannerAvailable } from '../components/Scanner';
 import { Button, Section, Segmented } from '../components/ui';
 import { success, tap } from '../haptics';
+import { t, tn } from '../i18n';
 import { enter, exit, layout } from '../motion';
 import { parseBackup, useStore, type Habit } from '../store';
 import { useTheme } from '../theme';
 import { receiveBackup, sendBackup, stillWaiting, type Sent } from '../transfer';
 
 type Mode = 'send' | 'receive';
-const MODES: { value: Mode; label: string }[] = [
-  { value: 'send', label: 'Send from here' },
-  { value: 'receive', label: 'Receive here' },
+const modes = (): { value: Mode; label: string }[] => [
+  { value: 'send', label: t('Send from here') },
+  { value: 'receive', label: t('Receive here') },
 ];
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function countdown(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -32,18 +31,17 @@ export default function TransferScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { code: linkCode } = useLocalSearchParams<{ code?: string }>();
-  const header = useScreenHeader(theme, 'Move to another device');
+  const header = useScreenHeader(theme, t('Move to another device'));
   const [mode, setMode] = useState<Mode>(linkCode ? 'receive' : 'send');
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={header} />
       <Text style={[styles.intro, { color: theme.muted }]}>
-        Copy your habits to a new phone, computer or browser, with no account. They travel encrypted, and the code works once, for 10
-        minutes.
+        {t('Copy your habits to a new phone, computer or browser, with no account. They travel encrypted, and the code works once, for 10 minutes.')}
       </Text>
       <Segmented
-        options={MODES}
+        options={modes()}
         value={mode}
         onChange={(m) => {
           tap();
@@ -103,18 +101,20 @@ function SendPanel() {
 
   return (
     <Section
-      title="Send"
+      title={t('Send')}
       theme={theme}
-      footer="On the other device, open Streaks, go to Settings, Move to another device, Receive here. Or point a phone's camera at the QR code."
+      footer={t("On the other device, open Streaks, go to Settings, Move to another device, Receive here. Or point a phone's camera at the QR code.")}
     >
       <View style={styles.padded}>
         {!sent || expired ? (
           <Animated.View key="start" entering={enter} exiting={exit} style={styles.gap}>
             <Text style={[styles.body, { color: theme.text }]}>
-              {expired ? 'That code has expired. Make a new one when you’re ready.' : `Sends all ${plural(habits.length, 'habit')} and their history.`}
+              {expired
+                ? t('That code has expired. Make a new one when you’re ready.')
+                : tn(habits.length, 'Sends your {n} habit and its history.', 'Sends all {n} habits and their history.')}
             </Text>
             <Button
-              label={busy ? 'Encrypting…' : 'Create transfer code'}
+              label={busy ? t('Encrypting…') : t('Create transfer code')}
               icon="qr"
               tone="primary"
               theme={theme}
@@ -127,16 +127,16 @@ function SendPanel() {
             <View style={[styles.badge, { backgroundColor: theme.accent }]}>
               <Icon name="check" size={30} color="#fff" strokeWidth={3} />
             </View>
-            <Text style={[styles.title, { color: theme.text }]}>Received on your other device</Text>
-            <Text style={[styles.body, { color: theme.muted }]}>Your habits are still here too.</Text>
+            <Text style={[styles.title, { color: theme.text }]}>{t('Received on your other device')}</Text>
+            <Text style={[styles.body, { color: theme.muted }]}>{t('Your habits are still here too.')}</Text>
           </Animated.View>
         ) : (
           <Animated.View key="code" entering={enter} layout={layout} style={styles.center}>
-            <QrCode value={sent.link} size={200} label="Transfer QR code" />
-            <Text selectable style={[styles.code, { color: theme.text }]} accessibilityLabel={`Transfer code ${sent.code.split('').join(' ')}`}>
+            <QrCode value={sent.link} size={200} label={t('Transfer QR code')} />
+            <Text selectable style={[styles.code, { color: theme.text }]} accessibilityLabel={t('Transfer code {code}', { code: sent.code.split('').join(' ') })}>
               {sent.code}
             </Text>
-            <Text style={[styles.body, { color: theme.muted }]}>Waiting for your other device · expires in {countdown(sent.expiresAt - now)}</Text>
+            <Text style={[styles.body, { color: theme.muted }]}>{t('Waiting for your other device · expires in {time}', { time: countdown(sent.expiresAt - now) })}</Text>
           </Animated.View>
         )}
         {error ? <Text style={[styles.body, { color: theme.danger }]}>{error}</Text> : null}
@@ -173,26 +173,28 @@ function ReceivePanel({ initialCode }: { initialCode: string }) {
         <View style={[styles.badge, { backgroundColor: theme.accent }]}>
           <Icon name="check" size={30} color="#fff" strokeWidth={3} />
         </View>
-        <Text style={[styles.title, { color: theme.text }]}>Moved {plural(done, 'habit')}</Text>
-        <Button label="Go to your habits" tone="primary" theme={theme} onPress={() => router.replace('/')} />
+        <Text style={[styles.title, { color: theme.text }]}>{tn(done, 'Moved {n} habit', 'Moved {n} habits')}</Text>
+        <Button label={t('Go to your habits')} tone="primary" theme={theme} onPress={() => router.replace('/')} />
       </Animated.View>
     );
   }
 
   return (
-    <Section title="Receive" theme={theme} footer="Make a transfer code on the device that has your habits, then scan it or type it here.">
+    <Section title={t('Receive')} theme={theme} footer={t('Make a transfer code on the device that has your habits, then scan it or type it here.')}>
       <View style={styles.padded}>
         {pending ? (
           <Animated.View entering={enter} exiting={exit} style={styles.gap}>
             <Text style={[styles.body, { color: theme.text }]}>
               {habits.length
-                ? `Replace the ${plural(habits.length, 'habit')} on this device with the ${pending.length} you sent?`
-                : `Add the ${plural(pending.length, 'habit')} you sent?`}
+                ? tn(habits.length, 'Replace the {n} habit on this device with the {count} you sent?', 'Replace the {n} habits on this device with the {count} you sent?', {
+                    count: pending.length,
+                  })
+                : tn(pending.length, 'Add the {n} habit you sent?', 'Add the {n} habits you sent?')}
             </Text>
             <View style={styles.row}>
-              <Button label="Cancel" theme={theme} onPress={() => setPending(null)} style={styles.flex} />
+              <Button label={t('Cancel')} theme={theme} onPress={() => setPending(null)} style={styles.flex} />
               <Button
-                label={habits.length ? 'Replace' : 'Add them'}
+                label={habits.length ? t('Replace') : t('Add them')}
                 tone="primary"
                 theme={theme}
                 style={styles.flex}
@@ -216,7 +218,7 @@ function ReceivePanel({ initialCode }: { initialCode: string }) {
           />
         ) : (
           <Animated.View entering={enter} exiting={exit} style={styles.gap}>
-            {scannerAvailable && <Button label="Scan QR code" icon="qr" theme={theme} onPress={() => setScanning(true)} />}
+            {scannerAvailable && <Button label={t('Scan QR code')} icon="qr" theme={theme} onPress={() => setScanning(true)} />}
             <TextInput
               value={code}
               onChangeText={setCode}
@@ -224,12 +226,12 @@ function ReceivePanel({ initialCode }: { initialCode: string }) {
               autoCorrect={false}
               placeholder="XXXX-XXXX-XXXX-XXXX"
               placeholderTextColor={theme.muted}
-              accessibilityLabel="Transfer code"
+              accessibilityLabel={t('Transfer code')}
               onSubmitEditing={() => code.trim() && fetchBackup(code)}
               style={[styles.input, { color: theme.text, borderColor: theme.border }]}
             />
             <Button
-              label={busy ? 'Getting your habits…' : 'Get my habits'}
+              label={busy ? t('Getting your habits…') : t('Get my habits')}
               icon="download"
               tone="primary"
               theme={theme}

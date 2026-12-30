@@ -8,12 +8,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Celebration } from '../components/Celebration';
 import { LockScreen } from '../components/LockScreen';
+import { t } from '../i18n';
 import { enter } from '../motion';
 import { UndoToast } from '../components/UndoToast';
 import { useReminders } from '../reminders';
 import { StoreProvider, useStore } from '../store';
 import { useTheme } from '../theme';
 import { useToday } from '../useToday';
+import { useWidgetSync } from '../useWidgetSync';
 
 // Keep the splash up until saved habits and settings have loaded, so the
 // first frame already shows the user's data in their chosen theme.
@@ -39,6 +41,7 @@ function ThemedStack() {
   const today = useToday();
   // Waits for saved data, so a reminder isn't cancelled or re-planned from an empty list.
   useReminders(loaded ? habits : null, settings.reminder, today);
+  useWidgetSync(loaded ? habits : null, today, settings.language);
 
   useEffect(() => {
     if (loaded) SplashScreen.hideAsync().catch(() => {});
@@ -61,13 +64,13 @@ function ThemedStack() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false, title: 'Streaks' }} />
-        <Stack.Screen name="habit/[id]" options={{ title: 'Habit' }} />
-        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-        <Stack.Screen name="insights" options={{ title: 'Insights' }} />
-        <Stack.Screen name="reorder" options={{ title: 'Reorder' }} />
-        <Stack.Screen name="archived" options={{ title: 'Archived' }} />
-        <Stack.Screen name="timer/[id]" options={{ title: 'Timer' }} />
-        <Stack.Screen name="transfer" options={{ title: 'Move to another device' }} />
+        <Stack.Screen name="habit/[id]" options={{ title: t('Habit') }} />
+        <Stack.Screen name="settings" options={{ title: t('Settings') }} />
+        <Stack.Screen name="insights" options={{ title: t('Insights') }} />
+        <Stack.Screen name="reorder" options={{ title: t('Reorder') }} />
+        <Stack.Screen name="archived" options={{ title: t('Archived') }} />
+        <Stack.Screen name="timer/[id]" options={{ title: t('Timer') }} />
+        <Stack.Screen name="transfer" options={{ title: t('Move to another device') }} />
       </Stack>
       <UndoToast />
       <Celebration />

@@ -9,6 +9,7 @@ import { ProgressRing } from '../../components/ProgressRing';
 import { Button } from '../../components/ui';
 import { labelOf, timerCredit } from '../../habitOps';
 import { success, tap } from '../../haptics';
+import { t, tn } from '../../i18n';
 import { enter, popIn } from '../../motion';
 import { cancelTimerAlert, scheduleTimerAlert } from '../../notifications';
 import { todayOf } from '../../schedule';
@@ -39,7 +40,7 @@ export default function TimerScreen() {
   const today = useToday();
   const { habits, increment } = useStore();
   const habit = habits.find((h) => h.id === id);
-  const header = useScreenHeader(theme, habit ? labelOf(habit) : 'Timer');
+  const header = useScreenHeader(theme, habit ? labelOf(habit) : t('Timer'));
   const minutes = habit?.timer ?? 10;
   const length = minutes * 60_000;
 
@@ -62,11 +63,15 @@ export default function TimerScreen() {
       'Notification' in window &&
       Notification.permission === 'granted'
     ) {
-      new Notification(`${labelOf(habit)}: time's up`, { body: 'Nice work. It’s been added to today.', icon: '/icon-192.png' });
+      new Notification(t("{name}: time's up", { name: labelOf(habit) }), { body: t('Nice work. It’s been added to today.'), icon: '/icon-192.png' });
     }
     setPhase({
       kind: 'done',
-      credited: already ? 'Already done today.' : by > 1 ? `Added ${by} ${habit.unit} to today.` : 'Ticked off for today.',
+      credited: already
+        ? t('Already done today.')
+        : by > 1
+          ? tn(by, 'Added {n} {unit} to today.', 'Added {n} {unit} to today.', { unit: habit.unit ?? '' })
+          : t('Ticked off for today.'),
     });
   });
 
@@ -75,9 +80,9 @@ export default function TimerScreen() {
   useEffect(() => {
     if (endsAt === null) return;
     const tick = () => {
-      const t = Date.now();
-      setNow(t);
-      if (t >= endsAt) finish();
+      const time = Date.now();
+      setNow(time);
+      if (time >= endsAt) finish();
     };
     const timer = setInterval(tick, 250);
     const sub = AppState.addEventListener('change', (s) => {
@@ -104,7 +109,7 @@ export default function TimerScreen() {
     return (
       <View style={[styles.wrap, { backgroundColor: theme.bg }]}>
         <Stack.Screen options={header} />
-        <Text style={[styles.sub, { color: theme.muted }]}>{"This habit doesn't exist any more."}</Text>
+        <Text style={[styles.sub, { color: theme.muted }]}>{t("This habit doesn't exist any more.")}</Text>
       </View>
     );
   }
@@ -120,7 +125,7 @@ export default function TimerScreen() {
     setNow(Date.now());
     setPhase({ kind: 'running', endsAt });
     clearAlert();
-    scheduleTimerAlert(new Date(endsAt), `${labelOf(habit)}: time's up`, 'Open Streaks to log it.', `/timer/${habit.id}`)
+    scheduleTimerAlert(new Date(endsAt), t("{name}: time's up", { name: labelOf(habit) }), t('Open Streaks to log it.'), `/timer/${habit.id}`)
       .then((alertId) => {
         alert.current = alertId;
       })
@@ -142,7 +147,7 @@ export default function TimerScreen() {
   return (
     <View style={[styles.wrap, { backgroundColor: theme.bg }]}>
       <Stack.Screen options={header} />
-      <View style={styles.ringWrap} accessible accessibilityRole="timer" accessibilityLabel={`${clock(left)} left`}>
+      <View style={styles.ringWrap} accessible accessibilityRole="timer" accessibilityLabel={t('{time} left', { time: clock(left) })}>
         <ProgressRing size={RING} stroke={12} progress={1 - left / length} color={habit.color} track={withAlpha(habit.color, 0.16)} />
         {phase.kind === 'done' ? (
           <Animated.View entering={popIn} style={[styles.doneBadge, { backgroundColor: habit.color }]}>
@@ -157,34 +162,34 @@ export default function TimerScreen() {
         {phase.kind === 'done'
           ? phase.credited
           : phase.kind === 'paused'
-            ? 'Paused'
+            ? t('Paused')
             : phase.kind === 'running'
-              ? 'Stay with it. Leaving this screen stops the timer.'
-              : `${minutes} minute${minutes === 1 ? '' : 's'}`}
+              ? t('Stay with it. Leaving this screen stops the timer.')
+              : tn(minutes, '{n} minute', '{n} minutes')}
       </Animated.Text>
 
       <View style={styles.buttons}>
         {phase.kind === 'ready' && (
-          <Button label="Start" icon="play" tone="primary" theme={theme} onPress={() => start(length)} style={styles.big} />
+          <Button label={t('Start')} icon="play" tone="primary" theme={theme} onPress={() => start(length)} style={styles.big} />
         )}
-        {phase.kind === 'running' && <Button label="Pause" icon="pause" theme={theme} onPress={pause} style={styles.big} />}
+        {phase.kind === 'running' && <Button label={t('Pause')} icon="pause" theme={theme} onPress={pause} style={styles.big} />}
         {phase.kind === 'paused' && (
           <>
-            <Button label="Resume" icon="play" tone="primary" theme={theme} onPress={() => start(phase.left)} style={styles.big} />
-            <Button label="Reset" icon="reset" theme={theme} onPress={reset} style={styles.big} />
+            <Button label={t('Resume')} icon="play" tone="primary" theme={theme} onPress={() => start(phase.left)} style={styles.big} />
+            <Button label={t('Reset')} icon="reset" theme={theme} onPress={reset} style={styles.big} />
           </>
         )}
         {phase.kind === 'done' && (
           <>
             <Button
-              label="Done"
+              label={t('Done')}
               icon="check"
               tone="primary"
               theme={theme}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
               style={styles.big}
             />
-            <Button label="Again" icon="reset" theme={theme} onPress={reset} style={styles.big} />
+            <Button label={t('Again')} icon="reset" theme={theme} onPress={reset} style={styles.big} />
           </>
         )}
       </View>

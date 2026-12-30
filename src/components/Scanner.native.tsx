@@ -2,6 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { t } from '../i18n';
 import type { Theme } from '../theme';
 import { Button } from './ui';
 
@@ -17,11 +18,11 @@ export function Scanner({ onScan, onCancel, theme }: { onScan: (data: string) =>
     return (
       <View style={styles.ask}>
         <Text style={[styles.text, { color: theme.text }]}>
-          {permission.canAskAgain ? 'Streaks needs the camera to scan the code.' : 'Camera access is off for Streaks. Turn it on in Settings, or type the code instead.'}
+          {permission.canAskAgain ? t('Streaks needs the camera to scan the code.') : t('Camera access is off for Streaks. Turn it on in Settings, or type the code instead.')}
         </Text>
         <View style={styles.row}>
-          <Button label="Cancel" theme={theme} onPress={onCancel} style={styles.flex} />
-          {permission.canAskAgain && <Button label="Allow camera" tone="primary" theme={theme} onPress={requestPermission} style={styles.flex} />}
+          <Button label={t('Cancel')} theme={theme} onPress={onCancel} style={styles.flex} />
+          {permission.canAskAgain && <Button label={t('Allow camera')} tone="primary" theme={theme} onPress={requestPermission} style={styles.flex} />}
         </View>
       </View>
     );
@@ -38,7 +39,7 @@ export function Scanner({ onScan, onCancel, theme }: { onScan: (data: string) =>
           onScan(data);
         }}
       />
-      <Button label="Cancel" theme={theme} onPress={onCancel} />
+      <Button label={t('Cancel')} theme={theme} onPress={onCancel} />
     </View>
   );
 }

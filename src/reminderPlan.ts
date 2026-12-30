@@ -5,6 +5,7 @@
 
 import { addDays, fromKey } from './dates.ts';
 import { labelOf } from './habitOps.ts';
+import { locale, t, tn } from './i18n.ts';
 import { scheduleOf, todayOf } from './schedule.ts';
 import type { Habit } from './types.ts';
 
@@ -96,21 +97,28 @@ export function horizonDays(ruleCount: number): number {
 
 export type Message = { title: string; body: string; url: string };
 
-export const SUMMARY_TITLE = 'Keep your streaks going 🔥';
-export const GENERIC_BODY = "Take a moment to tick off today's habits.";
+/** Title of the daily summary reminder, in the current language. */
+export const summaryTitle = () => t('Keep your streaks going 🔥');
+/** Body of the summary when there's no list of names to show. */
+export const genericBody = () => t("Take a moment to tick off today's habits.");
 
 export function messageFor(o: Pick<Occurrence, 'habitId' | 'pending'>): Message {
-  if (o.habitId) return { title: o.pending[0] ?? 'Habit reminder', body: 'Time to tick it off.', url: `/habit/${o.habitId}` };
+  if (o.habitId) return { title: o.pending[0] ?? t('Habit reminder'), body: t('Time to tick it off.'), url: `/habit/${o.habitId}` };
   const names = o.pending;
-  let body = GENERIC_BODY;
-  if (names.length === 1) body = `${names[0]} is still to do today.`;
-  else if (names.length <= 3) body = `${names.length} habits to go: ${list(names)}.`;
-  else if (names.length > 3) body = `${names.length} habits to go: ${names.slice(0, 2).join(', ')} and ${names.length - 2} more.`;
-  return { title: SUMMARY_TITLE, body, url: '/' };
+  let body = genericBody();
+  if (names.length === 1) body = t('{name} is still to do today.', { name: names[0] });
+  else if (names.length <= 3) body = tn(names.length, '{n} habit to go: {names}.', '{n} habits to go: {names}.', { names: list(names) });
+  else if (names.length > 3) {
+    body = tn(names.length - 2, '{total} habits to go: {names} and {n} more.', '{total} habits to go: {names} and {n} more.', {
+      total: names.length,
+      names: names.slice(0, 2).join(', '),
+    });
+  }
+  return { title: summaryTitle(), body, url: '/' };
 }
 
 function list(names: string[]): string {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return names.length < 2 ? names.join('') : t('{list} and {last}', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] });
 }
 
 function pad(n: number): string {
@@ -119,5 +127,5 @@ function pad(n: number): string {
 
 /** "20:00" → "8:00 PM" style, in the user's locale. */
 export function formatTime(hour: number, minute: number): string {
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }
