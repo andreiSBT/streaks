@@ -41,9 +41,19 @@ function at(date: string, hour: number, minute: number): Date {
   return d;
 }
 
-/** Replaces every scheduled notification with the upcoming plan. */
+/** Cancels scheduled reminders, leaving a running timer's alert alone. */
+async function cancelReminders(): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled
+      .filter((n) => n.content.data?.kind !== 'timer')
+      .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+  );
+}
+
+/** Replaces every scheduled reminder with the upcoming plan. */
 export async function scheduleNative(habits: Habit[], summary: SummarySetting, today: string): Promise<void> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  await cancelReminders();
   const rules = rulesFor(habits, summary);
   if (rules.length === 0 || !(await Notifications.getPermissionsAsync()).granted) return;
   const now = Date.now();
@@ -72,4 +82,17 @@ export function onNotificationOpen(open: (url: string) => void): () => void {
   Notifications.getLastNotificationResponseAsync().then(go).catch(() => {});
   const sub = Notifications.addNotificationResponseReceivedListener(go);
   return () => sub.remove();
+}
+
+/** An alert for when a habit timer ends, in case the app is in the background. Returns its id. */
+export async function scheduleTimerAlert(date: Date, title: string, body: string, url: string): Promise<string | null> {
+  if (!(await Notifications.getPermissionsAsync()).granted) return null;
+  return Notifications.scheduleNotificationAsync({
+    content: { title, body, data: { url, kind: 'timer' } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL },
+  });
+}
+
+export async function cancelTimerAlert(id: string): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(id);
 }

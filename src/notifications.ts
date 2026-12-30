@@ -14,3 +14,9 @@ export async function scheduleNative(_habits: Habit[], _summary: SummarySetting,
 export function onNotificationOpen(_open: (url: string) => void): () => void {
   return () => {};
 }
+
+export async function scheduleTimerAlert(_date: Date, _title: string, _body: string, _url: string): Promise<string | null> {
+  return null;
+}
+
+export async function cancelTimerAlert(_id: string): Promise<void> {}

@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { setWeekStart } from './dates';
-import { cycleDay, decrement, increment, normalizeHabit, toggleDone, toggleSkip } from './habitOps';
+
+import { addDays, setWeekStart } from './dates';
+import { cycleDay, decrement, endPause, increment, normalizeHabit, setNote, startPause, toggleDone, toggleSkip, toggleSlip } from './habitOps';
 import { setHapticsEnabled } from './haptics';
 import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from './settings';
-import type { Habit, Schedule } from './types';
+import type { Habit, Schedule, TimeOfDay } from './types';
 
 export type { Habit, Schedule } from './types';
 
@@ -48,9 +49,19 @@ export function parseBackup(text: string): Habit[] {
   return habits;
 }
 
-export type HabitChanges = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'goal' | 'reminder' | 'icon'>>;
+export type HabitChanges = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'goal' | 'reminder' | 'icon' | 'unit' | 'timeOfDay' | 'timer'>>;
 
-export type NewHabit = { name: string; color: string; schedule?: Schedule; goal?: number };
+export type NewHabit = {
+  name: string;
+  color: string;
+  schedule?: Schedule;
+  goal?: number;
+  unit?: string;
+  icon?: string;
+  kind?: 'quit';
+  timeOfDay?: TimeOfDay;
+  timer?: number;
+};
 
 function useStoreState() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -86,7 +97,7 @@ function useStoreState() {
 
   const actions = useMemo(
     () => ({
-      add({ name, color, schedule, goal }: NewHabit) {
+      add({ name, color, schedule, goal, unit, icon, kind, timeOfDay, timer }: NewHabit) {
         const habit: Habit = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           name: name.trim(),
@@ -97,15 +108,49 @@ function useStoreState() {
         };
         if (schedule && schedule.kind !== 'daily') habit.schedule = schedule;
         if (goal && goal > 1) habit.goal = goal;
-        setHabits((h) => [...h, habit]);
+        if (unit?.trim() && habit.goal) habit.unit = unit.trim();
+        if (icon) habit.icon = icon;
+        if (kind === 'quit') {
+          habit.kind = 'quit';
+          delete habit.schedule;
+          delete habit.goal;
+          delete habit.unit;
+        }
+        if (timeOfDay) habit.timeOfDay = timeOfDay;
+        if (timer && timer > 0 && kind !== 'quit') habit.timer = timer;
+        // Through normalizeHabit, so a new habit obeys the same limits as saved ones.
+        const clean = normalizeHabit(habit);
+        if (clean) setHabits((h) => [...h, clean]);
       },
       /** Plain done ⇄ not done for a day. */
       toggle(id: string, day: string) {
-        update(id, (h) => toggleDone(h, day));
+        update(id, (h) => (h.kind === 'quit' ? toggleSlip(h, day) : toggleDone(h, day)));
       },
-      /** +1 toward the day's goal (a plain tick when the goal is 1). */
-      increment(id: string, day: string) {
-        update(id, (h) => increment(h, day));
+      /** +1 (or `by`) toward the day's goal (a plain tick when the goal is 1). */
+      increment(id: string, day: string, by = 1) {
+        update(id, (h) => increment(h, day, by));
+      },
+      /** Quit habits: slipped ⇄ clean. */
+      toggleSlip(id: string, day: string) {
+        update(id, (h) => toggleSlip(h, day));
+      },
+      setNote(id: string, day: string, text: string) {
+        update(id, (h) => setNote(h, day, text));
+      },
+      /** Pauses a habit for `days` days starting `today`. */
+      pause(id: string, today: string, days: number) {
+        update(id, (h) => startPause(h, today, addDays(today, days - 1)));
+      },
+      resume(id: string, today: string) {
+        update(id, (h) => endPause(h, today));
+      },
+      /** Vacation mode: pauses every active habit (quit habits excepted) for `days` days. */
+      startVacation(today: string, days: number) {
+        const to = addDays(today, days - 1);
+        setHabits((list) => list.map((h) => (h.archived || h.kind === 'quit' ? h : startPause(h, today, to))));
+      },
+      endVacation(today: string) {
+        setHabits((list) => list.map((h) => endPause(h, today)));
       },
       decrement(id: string, day: string) {
         update(id, (h) => decrement(h, day));
@@ -125,7 +170,10 @@ function useStoreState() {
           if (next.goal === 1) delete next.goal;
           if ('reminder' in changes && !changes.reminder) delete next.reminder;
           if ('icon' in changes && !changes.icon) delete next.icon;
-          return next;
+          if (('unit' in changes && !changes.unit?.trim()) || !next.goal) delete next.unit;
+          if ('timeOfDay' in changes && !changes.timeOfDay) delete next.timeOfDay;
+          if ('timer' in changes && !changes.timer) delete next.timer;
+          return normalizeHabit(next) ?? h;
         });
       },
       setArchived(id: string, archived: boolean) {

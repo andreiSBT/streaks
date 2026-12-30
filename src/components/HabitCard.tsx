@@ -1,10 +1,10 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
-import { fromKey, weekdayLetter } from '../dates';
-import { labelOf } from '../habitOps';
+import { fromKey, shortDate, weekdayLetter } from '../dates';
+import { labelOf, pausedOn } from '../habitOps';
 import { enter, exit } from '../motion';
 import { success, tap } from '../haptics';
 import { countOn, dayState, formatStreak, streakOf, todayOf } from '../schedule';
@@ -20,6 +20,8 @@ type Props = {
   theme: Theme;
   /** +1 toward today's goal (a plain tick when the goal is 1). */
   onCheck: () => void;
+  /** Adds several at once (the quick +5 button on bigger goals). */
+  onAddMore: (by: number) => void;
   onDecrement: () => void;
   onToggleSkip: () => void;
   /** Tap on a day dot: done ⇄ not done. */
@@ -46,32 +48,73 @@ function usePop(done: boolean, count: number) {
   return useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 }
 
-export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onToggleSkip, onDayPress, showWeek = true, style }: Props) {
+export function HabitCard({ habit, days, today, theme, onCheck, onAddMore, onDecrement, onToggleSkip, onDayPress, showWeek = true, style }: Props) {
   const t = todayOf(habit, today);
   const { current, best, unit } = streakOf(habit, today);
   const personalBest = current >= 3 && current === best;
-  const counting = t.goal > 1;
+  const quit = habit.kind === 'quit';
+  const counting = t.goal > 1 && !quit;
+  const paused = pausedOn(habit, today);
   const dim = (t.rest || t.skipped) && !t.done;
   const pop = usePop(t.done, t.count);
+  const amount = habit.unit ? `${t.count}/${t.goal} ${habit.unit}` : `${t.count}/${t.goal}`;
+  // A second, bigger step for goals where single taps would take a while.
+  const quick = t.goal >= 50 ? 10 : 5;
+  const showQuick = counting && t.goal >= 10 && !t.done && !t.skipped;
+  const showTimer = !!habit.timer && !quit && !t.done && !t.skipped;
 
   const check = () => {
+    if (quit) {
+      tap();
+      onCheck();
+      return;
+    }
     if (t.done || t.count + 1 < t.goal) tap();
     else success();
     onCheck();
   };
 
   let status: string;
-  if (t.skipped) status = 'Skipped today';
+  if (quit) status = t.slipped ? 'Slipped today · tap to undo' : `${formatStreak(current, unit)} clean`;
+  else if (paused && t.skipped) status = `Paused until ${shortDate(habit.pause!.to)}`;
+  else if (t.skipped) status = 'Skipped today';
   else if (t.week) status = `${t.week.done} of ${t.week.target} this week`;
   else if (t.rest && !t.done) status = 'Rest day';
   else if (current > 0) status = formatStreak(current, unit);
   else status = habit.done.length > 0 ? 'Start a new streak today' : 'Not started yet';
-  const showFlame = !t.skipped && !(t.rest && !t.done) && current > 0 && !t.week;
+  const showFlame = !quit && !t.skipped && !(t.rest && !t.done) && current > 0 && !t.week;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }, style]}>
       <View style={styles.header}>
         <Animated.View style={[styles.checkWrap, pop]}>
+          {quit ? (
+            <Pressable
+              onPress={check}
+              hitSlop={6}
+              accessibilityRole="checkbox"
+              aria-checked={!!t.slipped}
+              accessibilityLabel={t.slipped ? `Undo today's slip for ${habit.name}` : `Log a slip today for ${habit.name}`}
+              accessibilityHint={`${current} days clean`}
+              style={({ pressed }) => [
+                styles.check,
+                {
+                  borderColor: t.slipped ? theme.danger : habit.color,
+                  borderWidth: 2,
+                  backgroundColor: t.slipped ? withAlpha(theme.danger, 0.12) : withAlpha(habit.color, 0.1),
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              {t.slipped ? (
+                <Icon name="x" size={18} color={theme.danger} strokeWidth={2.8} />
+              ) : (
+                <Text style={[styles.count, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {current}
+                </Text>
+              )}
+            </Pressable>
+          ) : (
           <Pressable
             onPress={check}
             onLongPress={() => {
@@ -83,7 +126,7 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
             accessibilityRole={counting ? 'button' : 'checkbox'}
             aria-checked={counting ? undefined : t.done}
             accessibilityLabel={
-              counting ? `${habit.name}: ${t.count} of ${t.goal} today. Add one.` : `Mark ${habit.name} done today`
+              counting ? `${habit.name}: ${amount} today. Add one.` : `Mark ${habit.name} done today`
             }
             accessibilityHint="Long press to skip today"
             style={({ pressed }) => [
@@ -105,9 +148,12 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
             ) : t.skipped ? (
               <Icon name="minus" size={18} color={theme.muted} strokeWidth={2.6} />
             ) : counting ? (
-              <Text style={[styles.count, { color: theme.text }]}>{t.count}</Text>
+              <Text style={[styles.count, { color: theme.text }, t.count >= 100 && styles.countSmall]} numberOfLines={1}>
+                {t.count}
+              </Text>
             ) : null}
           </Pressable>
+          )}
           {counting && t.count > 0 && !t.done && (
             <Pressable
               onPress={() => {
@@ -133,20 +179,49 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
               <View style={styles.metaRow}>
                 {showFlame && <Icon name="flame" size={14} color={habit.color} filled />}
                 <Text style={[styles.meta, { color: showFlame ? theme.text : theme.muted }]}>{status}</Text>
-                {counting && !t.skipped && <Text style={[styles.meta, { color: theme.muted }]}>· {t.count}/{t.goal} today</Text>}
+                {counting && !t.skipped && <Text style={[styles.meta, { color: theme.muted }]}>· {amount} today</Text>}
+                {quit && best > current && <Text style={[styles.meta, { color: theme.muted }]}>· best {best}</Text>}
                 {personalBest && !t.skipped ? (
                   <View style={[styles.badge, { backgroundColor: withAlpha(habit.color, 0.14) }]}>
                     <Icon name="award" size={12} color={habit.color} strokeWidth={2.4} />
                     <Text style={[styles.badgeText, { color: habit.color }]}>Personal best</Text>
                   </View>
-                ) : best > 0 && !counting && !t.week ? (
+                ) : best > 0 && !counting && !t.week && !quit ? (
                   <Text style={[styles.meta, { color: theme.muted }]}>· best {best}</Text>
                 ) : null}
               </View>
             </View>
-            <Icon name="chevron-right" size={20} color={theme.muted} />
+            {/* The quick buttons sit at the card's edge instead. */}
+            {!showQuick && !showTimer && <Icon name="chevron-right" size={20} color={theme.muted} />}
           </Pressable>
         </Link>
+        {showQuick && (
+          <Pressable
+            onPress={() => {
+              if (t.count + quick >= t.goal) success();
+              else tap();
+              onAddMore(quick);
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${quick} to ${habit.name}`}
+            style={({ pressed }) => [styles.quick, { borderColor: withAlpha(habit.color, 0.5), backgroundColor: withAlpha(habit.color, 0.08) }, pressed && styles.pressed]}
+          >
+            <Text style={[styles.quickText, { color: theme.text }]}>+{quick}</Text>
+          </Pressable>
+        )}
+        {showTimer && (
+            <Pressable
+              onPress={() => router.push({ pathname: '/timer/[id]', params: { id: habit.id } })}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Start a ${habit.timer}-minute timer for ${habit.name}`}
+              style={({ pressed }) => [styles.quick, styles.play, { borderColor: withAlpha(habit.color, 0.5), backgroundColor: withAlpha(habit.color, 0.08) }, pressed && styles.pressed]}
+            >
+              <Icon name="play" size={13} color={habit.color} filled />
+              <Text style={[styles.quickText, { color: theme.text }]}>{habit.timer}m</Text>
+            </Pressable>
+        )}
       </View>
 
       {showWeek && (
@@ -157,7 +232,9 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
           const date = fromKey(day);
           const fraction = state === 'partial' ? countOn(habit, day) / Math.max(1, habit.goal ?? 1) : 0;
           const bg =
-            state === 'done'
+            state === 'slipped'
+              ? withAlpha(theme.danger, 0.16)
+              : state === 'done'
               ? habit.color
               : state === 'partial'
                 ? withAlpha(habit.color, 0.2 + fraction * 0.5)
@@ -172,8 +249,8 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
                 onDayPress(day);
               }}
               accessibilityRole="checkbox"
-              accessibilityLabel={`${habit.name} on ${date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? ', skipped' : state === 'rest' ? ', rest day' : ''}`}
-              aria-checked={state === 'done'}
+              accessibilityLabel={`${habit.name} on ${date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? ', skipped' : state === 'rest' ? ', rest day' : state === 'slipped' ? ', slipped' : ''}`}
+              aria-checked={quit ? state === 'slipped' : state === 'done'}
               style={({ pressed }) => [styles.dayCol, pressed && styles.pressed]}
             >
               <Text style={[styles.dayLetter, { color: isToday ? theme.text : theme.muted }]}>{weekdayLetter(day)}</Text>
@@ -187,6 +264,8 @@ export function HabitCard({ habit, days, today, theme, onCheck, onDecrement, onT
               >
                 {state === 'skipped' ? (
                   <Icon name="minus" size={14} color={theme.muted} strokeWidth={2.6} />
+                ) : state === 'slipped' ? (
+                  <Icon name="x" size={14} color={theme.danger} strokeWidth={2.8} />
                 ) : (
                   <Text
                     style={[
@@ -213,6 +292,10 @@ const styles = StyleSheet.create({
   checkWrap: { width: CHECK, height: CHECK },
   check: { width: CHECK, height: CHECK, borderRadius: CHECK / 2, alignItems: 'center', justifyContent: 'center' },
   count: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  countSmall: { fontSize: 12 },
+  quick: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  play: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  quickText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   minus: {
     position: 'absolute',
     right: -6,

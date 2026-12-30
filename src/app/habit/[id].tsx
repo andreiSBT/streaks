@@ -1,6 +1,6 @@
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,19 +11,35 @@ import { useScreenHeader } from '../../components/HomeButton';
 import { Icon, type IconName } from '../../components/Icon';
 import { ScheduleEditor } from '../../components/ScheduleEditor';
 import { Toggle } from '../../components/Toggle';
-import { Button, Row, Section, Stepper } from '../../components/ui';
-import { addDays, fromKey, weekGrid } from '../../dates';
-import { labelOf } from '../../habitOps';
+import { Button, Row, Section, Segmented, Stepper } from '../../components/ui';
+import { addDays, fromKey, shortDate, weekGrid } from '../../dates';
+import { formatGoal, stepTimer, TIME_CHOICES, type TimeChoice } from '../../components/AddHabit';
+import { GOAL_MAX, labelOf, NOTE_MAX, pausedOn, stepGoal, TIMER_MAX, UNIT_MAX } from '../../habitOps';
 import { enter, exit, layout } from '../../motion';
 import { tap } from '../../haptics';
 import { formatTime } from '../../reminderPlan';
 import { ensurePermission, reminderMode, remindersSupported } from '../../reminders';
-import { completionRate, formatStreak, milestonesFor, scheduleOf, startOf, streakOf, todayOf } from '../../schedule';
+import { completionRate, formatStreak, isQuit, milestonesFor, scheduleOf, startOf, streakOf, todayOf } from '../../schedule';
 import { useStore, type Habit } from '../../store';
+import type { TimeOfDay } from '../../types';
 import { useTheme, withAlpha, type Theme } from '../../theme';
 import { useToday } from '../../useToday';
 
 const WEEKS = 12;
+
+/** Reminder times that match each time of day. */
+export const TIME_DEFAULTS: Record<TimeOfDay | 'any', { hour: number; minute: number }> = {
+  morning: { hour: 8, minute: 0 },
+  afternoon: { hour: 13, minute: 0 },
+  evening: { hour: 19, minute: 0 },
+  any: { hour: 9, minute: 0 },
+};
+
+const PAUSES = [
+  { days: 3, label: '3 days' },
+  { days: 7, label: '1 week' },
+  { days: 14, label: '2 weeks' },
+];
 
 function goHome() {
   if (router.canGoBack()) router.back();
@@ -72,10 +88,12 @@ export default function HabitScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const today = useToday();
-  const { habits, cycle, edit, increment, decrement, toggleSkip, setArchived, remove } = useStore();
+  const { habits, cycle, edit, increment, decrement, toggleSkip, toggleSlip, setArchived, remove, setNote, pause, resume } = useStore();
   const habit = habits.find((h) => h.id === id);
   /** How many blocks of WEEKS the calendar has been paged back. */
   const [page, setPage] = useState(0);
+  /** The day whose note is open. */
+  const [noteDay, setNoteDay] = useState<string | null>(null);
   const header = useScreenHeader(theme, habit ? labelOf(habit) : 'Not found');
 
   if (!habit) {
@@ -94,6 +112,9 @@ export default function HabitScreen() {
   const rate = completionRate(habit, today);
   const t = todayOf(habit, today);
   const milestones = milestonesFor(unit);
+  const quit = isQuit(habit);
+  const paused = pausedOn(habit, today);
+  const quick = t.goal >= 50 ? 10 : 5;
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
@@ -108,17 +129,46 @@ export default function HabitScreen() {
       )}
 
       <Animated.View layout={layout} style={styles.stats}>
-        <Stat icon="flame" value={String(current)} label={`Current streak (${unit}s)`} color={habit.color} theme={theme} />
-        <Stat icon="award" value={String(best)} label={`Best streak (${unit}s)`} color={habit.color} theme={theme} />
-        <Stat value={String(habit.done.length)} label="Total check-ins" color={habit.color} theme={theme} />
+        <Stat icon="flame" value={String(current)} label={quit ? 'Days clean' : `Current streak (${unit}s)`} color={habit.color} theme={theme} />
+        <Stat icon="award" value={String(best)} label={quit ? 'Longest run (days)' : `Best streak (${unit}s)`} color={habit.color} theme={theme} />
+        {quit ? (
+          <Stat value={String(habit.slips?.length ?? 0)} label="Slips" color={habit.color} theme={theme} />
+        ) : (
+          <Stat value={String(habit.done.length)} label="Total check-ins" color={habit.color} theme={theme} />
+        )}
         <Stat value={`${Math.round(rate.rate * 100)}%`} label={rate.label} color={habit.color} theme={theme} />
       </Animated.View>
 
-      {!habit.archived && (
+      {!habit.archived && quit && (
+        <Section title="Today" theme={theme} footer="A slip resets the count of days clean. Your longest run is kept.">
+          <Row label={t.slipped ? 'Slipped today' : 'Slipped today?'} theme={theme} last>
+            <Button
+              label={t.slipped ? 'Undo' : 'Log a slip'}
+              icon={t.slipped ? 'restore' : 'x'}
+              theme={theme}
+              destructive={!t.slipped}
+              onPress={() => {
+                tap();
+                toggleSlip(habit.id, today);
+              }}
+            />
+          </Row>
+        </Section>
+      )}
+
+      {!habit.archived && !quit && (
         <Section
           title="Today"
           theme={theme}
-          footer={t.skipped ? 'Skipped days pause your streak without breaking it.' : t.rest ? 'Today is a rest day for this habit.' : undefined}
+          footer={
+            paused
+              ? `Paused until ${shortDate(habit.pause!.to)}. Paused days are skipped, so your streak is safe.`
+              : t.skipped
+                ? 'Skipped days pause your streak without breaking it.'
+                : t.rest
+                  ? 'Today is a rest day for this habit.'
+                  : undefined
+          }
         >
           {t.goal > 1 && (
             <Row label={t.done ? 'Goal reached' : 'Progress'} theme={theme}>
@@ -132,8 +182,20 @@ export default function HabitScreen() {
                   else decrement(habit.id, today);
                 }}
                 theme={theme}
-                format={(n) => `${n} / ${t.goal}`}
+                format={(n) => `${n} / ${t.goal}${habit.unit ? ` ${habit.unit}` : ''}`}
                 label="today's count"
+              />
+            </Row>
+          )}
+          {t.goal >= 10 && !t.done && (
+            <Row label="Add more at once" theme={theme}>
+              <Button
+                label={`+${quick}`}
+                theme={theme}
+                onPress={() => {
+                  tap();
+                  increment(habit.id, today, quick);
+                }}
               />
             </Row>
           )}
@@ -151,7 +213,28 @@ export default function HabitScreen() {
         </Section>
       )}
 
-      <History habit={habit} today={today} page={page} onPage={setPage} onCycle={(day) => cycle(habit.id, day)} theme={theme} />
+      <History
+        habit={habit}
+        today={today}
+        page={page}
+        onPage={setPage}
+        onCycle={(day) => cycle(habit.id, day)}
+        onLongPress={(day) => {
+          tap();
+          setNoteDay(day);
+        }}
+        selected={noteDay ?? undefined}
+        theme={theme}
+      />
+
+      <NotesSection
+        habit={habit}
+        day={noteDay ?? today}
+        today={today}
+        onDay={setNoteDay}
+        onSave={(day, text) => setNote(habit.id, day, text)}
+        theme={theme}
+      />
 
       <Section title="Milestones" theme={theme} footer={`Earned by your best streak. Next: ${milestones.find((m) => m > best) ?? '—'} ${unit}s.`}>
         <View style={[styles.padded, styles.milestones]}>
@@ -189,38 +272,158 @@ export default function HabitScreen() {
         </View>
       </Section>
 
+      {!quit && (
       <Section title="Schedule" theme={theme}>
         <View style={styles.padded}>
           <ScheduleEditor value={scheduleOf(habit)} onChange={(schedule) => edit(habit.id, { schedule })} color={habit.color} theme={theme} />
         </View>
       </Section>
 
+      )}
+
+      {!quit && (
       <Section
         title="Daily goal"
         theme={theme}
         footer={
           t.goal > 1
-            ? `Tap the circle on the home screen to count up; the day is done at ${t.goal}. Changing the goal keeps past days as they are.`
-            : 'Set a number to count up to each day, like 8 glasses of water.'
+            ? `Tap the circle on the home screen to count up; the day is done at ${t.goal}${habit.unit ? ` ${habit.unit}` : ''}. Changing the goal keeps past days as they are.`
+            : 'Set an amount to reach each day, like 8 glasses of water or 20 pages.'
         }
       >
-        <Row label="Times per day" theme={theme} last>
+        <Row label="Each day" theme={theme} last={t.goal === 1}>
           <Stepper
             value={t.goal}
             min={1}
-            max={20}
+            max={GOAL_MAX}
+            step={stepGoal}
             onChange={(goal) => {
               tap();
               edit(habit.id, { goal });
             }}
             theme={theme}
-            format={(n) => (n === 1 ? 'Once' : `${n}×`)}
+            format={(n) => formatGoal(n, habit.unit)}
             label="daily goal"
           />
         </Row>
+        {t.goal > 1 && (
+          <Row label="Counted in" theme={theme} last>
+            <UnitField key={habit.unit ?? ''} initial={habit.unit ?? ''} onSave={(unit) => edit(habit.id, { unit })} theme={theme} />
+          </Row>
+        )}
       </Section>
+      )}
 
-      <ReminderSection habitId={habit.id} reminder={habit.reminder} restDays={scheduleOf(habit).kind === 'weekdays'} theme={theme} />
+      {!quit && (
+        <Section
+          title="Time of day"
+          theme={theme}
+          footer={
+            habit.reminder
+              ? 'Groups it on the home screen when grouping is on in Settings. Changing it moves the reminder to match.'
+              : 'Groups it on the home screen when grouping is on in Settings.'
+          }
+        >
+          <View style={styles.padded}>
+            <Segmented
+              options={TIME_CHOICES}
+              value={(habit.timeOfDay ?? 'any') as TimeChoice}
+              onChange={(v) => {
+                tap();
+                edit(habit.id, {
+                  timeOfDay: v === 'any' ? undefined : v,
+                  ...(habit.reminder ? { reminder: TIME_DEFAULTS[v] } : {}),
+                });
+              }}
+              theme={theme}
+            />
+          </View>
+        </Section>
+      )}
+
+      {!quit && (
+        <Section
+          title="Timer"
+          theme={theme}
+          footer={
+            habit.unit && /^min/i.test(habit.unit)
+              ? 'When the timer ends, its minutes are added to today.'
+              : 'When the timer ends, today is ticked off.'
+          }
+        >
+          <Row label="Length" theme={theme} last={!habit.timer}>
+            <Stepper
+              value={habit.timer ?? 0}
+              min={0}
+              max={TIMER_MAX}
+              step={stepTimer}
+              onChange={(n) => {
+                tap();
+                edit(habit.id, { timer: n || undefined });
+              }}
+              theme={theme}
+              format={(n) => (n === 0 ? 'Off' : `${n} min`)}
+              label="timer length"
+            />
+          </Row>
+          {!!habit.timer && !habit.archived && (
+            <Row label="Ready when you are" theme={theme} last>
+              <Button label="Start" icon="play" theme={theme} onPress={() => router.push({ pathname: '/timer/[id]', params: { id: habit.id } })} />
+            </Row>
+          )}
+        </Section>
+      )}
+
+      {!quit && !habit.archived && (
+        <Section
+          title="Pause"
+          theme={theme}
+          footer={
+            paused
+              ? 'Resuming clears the rest of the pause, so today counts again.'
+              : 'Away or ill? Paused days are skipped, so your streak is kept and reminders stay quiet.'
+          }
+        >
+          {habit.pause && habit.pause.to >= today ? (
+            <Row label={`Paused until ${shortDate(habit.pause.to)}`} theme={theme} last>
+              <Button
+                label="Resume"
+                icon="play"
+                theme={theme}
+                onPress={() => {
+                  tap();
+                  resume(habit.id, today);
+                }}
+              />
+            </Row>
+          ) : (
+            <Row label="Pause for" theme={theme} last>
+              {PAUSES.map((p) => (
+                <Button
+                  key={p.days}
+                  label={p.label}
+                  theme={theme}
+                  style={styles.pauseButton}
+                  onPress={() => {
+                    tap();
+                    pause(habit.id, today, p.days);
+                  }}
+                />
+              ))}
+            </Row>
+          )}
+        </Section>
+      )}
+
+      {!quit && (
+        <ReminderSection
+          habitId={habit.id}
+          reminder={habit.reminder}
+          defaultTime={TIME_DEFAULTS[habit.timeOfDay ?? 'any']}
+          restDays={scheduleOf(habit).kind === 'weekdays'}
+          theme={theme}
+        />
+      )}
 
       <Animated.View layout={layout} style={styles.actions}>
         {/* Both show an Undo bar for a few seconds. */}
@@ -289,11 +492,145 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   later: { flexDirection: 'row-reverse' },
+  pauseButton: { paddingHorizontal: 10, paddingVertical: 7 },
+  unitInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, fontSize: 15, width: 150 },
+  noteInput: { borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 15, minHeight: 72, textAlignVertical: 'top' },
+  noteHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  noteDay: { fontSize: 15, fontWeight: '600', flex: 1, textAlign: 'center' },
+  noteNav: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  noteCount: { fontSize: 12, textAlign: 'right' },
+  pastNote: { paddingHorizontal: 14, paddingVertical: 11, gap: 2, borderTopWidth: StyleSheet.hairlineWidth },
+  pastDate: { fontSize: 12, fontWeight: '700' },
+  pastText: { fontSize: 14, lineHeight: 19 },
 });
 
-function shortDate(day: string, withYear: boolean) {
-  return fromKey(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
+function UnitField({ initial, onSave, theme }: { initial: string; onSave: (unit: string) => void; theme: Theme }) {
+  const [unit, setUnit] = useState(initial);
+  const save = () => {
+    if (unit.trim() !== initial) onSave(unit.trim());
+  };
+  return (
+    <TextInput
+      value={unit}
+      onChangeText={setUnit}
+      onBlur={save}
+      onSubmitEditing={save}
+      placeholder="times"
+      placeholderTextColor={theme.muted}
+      maxLength={UNIT_MAX}
+      returnKeyType="done"
+      accessibilityLabel="Unit"
+      style={[styles.unitInput, { color: theme.text, borderColor: theme.border }]}
+    />
+  );
 }
+
+const RECENT_NOTES = 5;
+
+/** A note for one day (today unless another is picked), and the latest notes below it. */
+function NotesSection({
+  habit,
+  day,
+  today,
+  onDay,
+  onSave,
+  theme,
+}: {
+  habit: Habit;
+  day: string;
+  today: string;
+  onDay: (day: string) => void;
+  onSave: (day: string, text: string) => void;
+  theme: Theme;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const saved = habit.notes?.[day] ?? '';
+  const past = Object.entries(habit.notes ?? {})
+    .filter(([d]) => d !== day)
+    .sort(([a], [b]) => b.localeCompare(a));
+  const list = showAll ? past : past.slice(0, RECENT_NOTES);
+  const label = day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : fromKey(day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const earliest = startOf(habit);
+
+  return (
+    <Section title="Notes" theme={theme} footer="A line about how it went, like “ran 5 km” or “felt tired”. Days with a note have a dot on the calendar.">
+      <View style={styles.padded}>
+        <View style={styles.noteHead}>
+          <Pressable
+            onPress={() => onDay(addDays(day, -1))}
+            disabled={day <= earliest}
+            accessibilityRole="button"
+            accessibilityLabel="Previous day"
+            style={[styles.noteNav, { borderColor: theme.border, opacity: day <= earliest ? 0.35 : 1 }]}
+          >
+            <Icon name="chevron-left" size={16} color={theme.text} />
+          </Pressable>
+          <Text style={[styles.noteDay, { color: theme.text }]}>{label}</Text>
+          <Pressable
+            onPress={() => onDay(addDays(day, 1))}
+            disabled={day >= today}
+            accessibilityRole="button"
+            accessibilityLabel="Next day"
+            style={[styles.noteNav, { borderColor: theme.border, opacity: day >= today ? 0.35 : 1 }]}
+          >
+            <Icon name="chevron-right" size={16} color={theme.text} />
+          </Pressable>
+        </View>
+        {/* Keyed by day and saved text, so it resets when either changes. */}
+        <NoteField key={`${day}|${saved}`} initial={saved} label={label} onSave={(text) => onSave(day, text)} theme={theme} />
+      </View>
+      {list.map(([d, text]) => (
+        <Pressable
+          key={d}
+          onPress={() => onDay(d)}
+          accessibilityRole="button"
+          accessibilityLabel={`Note on ${shortDate(d, true)}: ${text}`}
+          style={[styles.pastNote, { borderTopColor: theme.border }]}
+        >
+          <Text style={[styles.pastDate, { color: theme.muted }]}>{shortDate(d, d.slice(0, 4) !== today.slice(0, 4))}</Text>
+          <Text style={[styles.pastText, { color: theme.text }]} numberOfLines={3}>
+            {text}
+          </Text>
+        </Pressable>
+      ))}
+      {past.length > RECENT_NOTES && (
+        <View style={[styles.historyNav, { borderTopColor: theme.border }]}>
+          <Button label={showAll ? 'Show fewer' : `Show all ${past.length + (saved ? 1 : 0)} notes`} theme={theme} onPress={() => setShowAll((v) => !v)} />
+        </View>
+      )}
+    </Section>
+  );
+}
+
+function NoteField({ initial, label, onSave, theme }: { initial: string; label: string; onSave: (text: string) => void; theme: Theme }) {
+  const [text, setText] = useState(initial);
+  const dirty = text.trim() !== initial;
+  const save = () => {
+    if (dirty) onSave(text);
+  };
+  return (
+    <>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        onBlur={save}
+        multiline
+        maxLength={NOTE_MAX}
+        placeholder="How did it go?"
+        placeholderTextColor={theme.muted}
+        accessibilityLabel={`Note for ${label}`}
+        style={[styles.noteInput, { color: theme.text, borderColor: theme.border }]}
+      />
+      <View style={styles.noteHead}>
+        <Text style={[styles.noteCount, { color: theme.muted }]}>
+          {text.length > NOTE_MAX - 40 ? `${NOTE_MAX - text.length} left` : ''}
+        </Text>
+        {dirty && <Button label="Save note" theme={theme} tone="primary" onPress={save} />}
+      </View>
+    </>
+  );
+}
+
 
 /** The calendar, paged back WEEKS at a time through older history. */
 function History({
@@ -302,6 +639,8 @@ function History({
   page,
   onPage,
   onCycle,
+  onLongPress,
+  selected,
   theme,
 }: {
   habit: Habit;
@@ -309,6 +648,8 @@ function History({
   page: number;
   onPage: (page: number) => void;
   onCycle: (day: string) => void;
+  onLongPress: (day: string) => void;
+  selected?: string;
   theme: Theme;
 }) {
   const end = addDays(today, -7 * WEEKS * page);
@@ -321,10 +662,14 @@ function History({
   const title = page === 0 ? `Last ${WEEKS} weeks` : `${shortDate(first, withYear)} – ${shortDate(last, withYear)}`;
 
   return (
-    <Section title={title} theme={theme} footer="Tap a square to cycle it: done → skipped → empty.">
+    <Section
+      title={title}
+      theme={theme}
+      footer={`${habit.kind === 'quit' ? 'Tap a square to log or clear a slip.' : 'Tap a square to cycle it: done → skipped → empty.'} Press and hold one to write a note for that day.`}
+    >
       {/* Keyed by page so each page of history fades in. */}
       <Animated.View key={page} entering={enter}>
-        <Heatmap weeks={WEEKS} end={end} habit={habit} today={today} theme={theme} onCycle={onCycle} />
+        <Heatmap weeks={WEEKS} end={end} habit={habit} today={today} theme={theme} onCycle={onCycle} onLongPress={onLongPress} selected={selected} />
       </Animated.View>
       {(page > 0 || canGoBack) && (
         <View style={[styles.historyNav, { borderTopColor: theme.border }]}>
@@ -341,11 +686,14 @@ function History({
 function ReminderSection({
   habitId,
   reminder,
+  defaultTime,
   restDays,
   theme,
 }: {
   habitId: string;
   reminder?: { hour: number; minute: number };
+  /** Where a newly turned-on reminder starts, matching the habit's time of day. */
+  defaultTime: { hour: number; minute: number };
   restDays: boolean;
   theme: Theme;
 }) {
@@ -368,7 +716,7 @@ function ReminderSection({
             if (on && !(await ensurePermission())) return setBlocked(true);
             setBlocked(false);
             tap();
-            edit(habitId, { reminder: on ? { hour: 9, minute: 0 } : undefined });
+            edit(habitId, { reminder: on ? defaultTime : undefined });
           }}
           theme={theme}
           label="Habit reminder"

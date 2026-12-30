@@ -4,21 +4,20 @@ import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import Reanimated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AddHabit, colorAfter } from '../components/AddHabit';
+import { AddHabit, colorAfter, TemplateChips } from '../components/AddHabit';
 import { useTabTitle } from '../components/HomeButton';
 import { HabitCard } from '../components/HabitCard';
 import { Icon, type IconName } from '../components/Icon';
 import type { PressState } from '../components/ui';
-import { fromKey, lastDays } from '../dates';
+import { fromKey, lastDays, shortDate } from '../dates';
 import { tap } from '../haptics';
-import { arrangeHome } from '../homeList';
+import { pausedOn } from '../habitOps';
+import { arrangeHome, groupByTime, type Group } from '../homeList';
 import { enter, exit, layout } from '../motion';
 import { todayOf } from '../schedule';
-import { COLORS, useStore, type NewHabit } from '../store';
+import { COLORS, useStore, type Habit, type NewHabit } from '../store';
 import { useLayout, useTheme, withAlpha, type Theme } from '../theme';
 import { useToday } from '../useToday';
-
-const STARTERS = ['Drink water', 'Read 10 pages', 'Walk 20 min', 'Meditate', 'Stretch', 'Journal'];
 
 function greeting(hour: number) {
   if (hour < 5) return 'Still up?';
@@ -57,36 +56,34 @@ function Progress({ done, total, theme }: { done: number; total: number; theme: 
   );
 }
 
-function EmptyState({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) => void }) {
+const POINTS: { icon: IconName; text: string }[] = [
+  { icon: 'check', text: 'Tick a habit off each day you do it, or count up to a daily goal.' },
+  { icon: 'flame', text: 'Streaks grow day by day. Skip or pause a day without breaking them.' },
+  { icon: 'lock', text: 'No account needed: everything stays on this device.' },
+];
+
+/** First run: what Streaks does, and ready-made habits to add with one tap. */
+function Welcome({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) => void }) {
   return (
     <View style={styles.empty}>
       <View style={[styles.emptyIcon, { backgroundColor: withAlpha(COLORS[0], 0.12) }]}>
         <Icon name="flame" size={34} color={theme.accent} filled />
       </View>
-      <Text style={[styles.emptyTitle, { color: theme.text }]}>Start your first streak</Text>
-      <Text style={[styles.emptyText, { color: theme.muted }]}>
-        Pick a habit to track, or create your own. Tick it off each day you do it and watch the streak grow.
+      <Text style={[styles.emptyTitle, { color: theme.text }]} accessibilityRole="header">
+        Welcome to Streaks
       </Text>
-      <View style={styles.chips}>
-        {STARTERS.map((name, i) => (
-          <Pressable
-            key={name}
-            onPress={() => {
-              tap();
-              onPick({ name, color: COLORS[i % COLORS.length] });
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Add ${name}`}
-            style={({ pressed }) => [
-              styles.chip,
-              { borderColor: theme.border, backgroundColor: theme.card, opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <View style={[styles.chipDot, { backgroundColor: COLORS[i % COLORS.length] }]} />
-            <Text style={[styles.chipText, { color: theme.text }]}>{name}</Text>
-          </Pressable>
+      <View style={styles.points}>
+        {POINTS.map((p) => (
+          <View key={p.icon} style={styles.point}>
+            <View style={[styles.pointIcon, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <Icon name={p.icon} size={16} color={theme.accent} filled={p.icon === 'flame'} />
+            </View>
+            <Text style={[styles.pointText, { color: theme.text }]}>{p.text}</Text>
+          </View>
         ))}
       </View>
+      <Text style={[styles.ideasTitle, { color: theme.muted }]}>START WITH AN IDEA, OR CREATE YOUR OWN BELOW</Text>
+      <TemplateChips theme={theme} onPick={onPick} />
     </View>
   );
 }
@@ -125,7 +122,7 @@ export default function Home() {
   const { wide, maxWidth } = useLayout();
   const today = useToday();
   const days = useMemo(() => lastDays(7, today), [today]);
-  const { active, archived, settings, add, increment, decrement, toggle, toggleSkip } = useStore();
+  const { active, archived, settings, add, increment, decrement, toggle, toggleSkip, toggleSlip, endVacation } = useStore();
   const [adding, setAdding] = useState(false);
   const [revealed, setRevealed] = useState(false);
   useTabTitle();
@@ -137,6 +134,30 @@ export default function Home() {
 
   const { shown, hidden } = arrangeHome(active, today, settings);
   const list = revealed ? [...shown, ...hidden] : shown;
+  const groups: Group[] = settings.groupByTime ? groupByTime(list) : [{ key: 'anytime', habits: list }];
+
+  // Vacation: every habit that can be paused is paused today.
+  const pausable = active.filter((h) => h.kind !== 'quit');
+  const onVacation = pausable.length > 0 && pausable.every((h) => pausedOn(h, today));
+  const vacationEnd = onVacation ? pausable.map((h) => h.pause!.to).sort().at(-1)! : '';
+
+  const card = (habit: Habit) => (
+    // Cards fade in and out as they're added or hidden, and slide when the order changes.
+    <Reanimated.View key={habit.id} entering={enter} exiting={exit} layout={layout} style={wide ? styles.gridItem : undefined}>
+      <HabitCard
+        habit={habit}
+        days={days}
+        today={today}
+        theme={theme}
+        showWeek={settings.weekStrip}
+        onCheck={() => (habit.kind === 'quit' ? toggleSlip(habit.id, today) : increment(habit.id, today))}
+        onAddMore={(by) => increment(habit.id, today, by)}
+        onDecrement={() => decrement(habit.id, today)}
+        onToggleSkip={() => toggleSkip(habit.id, today)}
+        onDayPress={(day) => toggle(habit.id, day)}
+      />
+    </Reanimated.View>
+  );
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
@@ -154,7 +175,29 @@ export default function Home() {
           <HeaderButton href="/settings" icon="settings" label="Settings" theme={theme} />
         </View>
 
-        {active.length > 0 && (
+        {onVacation && (
+          <Reanimated.View
+            entering={enter}
+            exiting={exit}
+            layout={layout}
+            style={[styles.allClear, { backgroundColor: theme.card, borderColor: theme.border }]}
+          >
+            <Icon name="pause" size={20} color={theme.accent} strokeWidth={2.6} />
+            <Text style={[styles.allClearText, { color: theme.text }]}>On a break until {shortDate(vacationEnd)}. Your streaks are safe.</Text>
+            <Pressable
+              onPress={() => {
+                tap();
+                endVacation(today);
+              }}
+              accessibilityRole="button"
+              hitSlop={6}
+            >
+              <Text style={[styles.footerText, { color: theme.accent }]}>End break</Text>
+            </Pressable>
+          </Reanimated.View>
+        )}
+
+        {active.length > 0 && !onVacation && (
           <Reanimated.View entering={enter} exiting={exit} layout={layout}>
             <Progress done={doneToday} total={due} theme={theme} />
           </Reanimated.View>
@@ -162,11 +205,11 @@ export default function Home() {
 
         {active.length === 0 ? (
           <Reanimated.View entering={enter} exiting={exit}>
-            <EmptyState theme={theme} onPick={add} />
+            <Welcome theme={theme} onPick={add} />
           </Reanimated.View>
         ) : (
           <>
-            {list.length === 0 && (
+            {list.length === 0 && !onVacation && (
               <Reanimated.View
                 entering={enter}
                 exiting={exit}
@@ -179,24 +222,18 @@ export default function Home() {
                 </Text>
               </Reanimated.View>
             )}
-            <Reanimated.View layout={layout} style={[styles.list, wide && styles.grid]}>
-              {list.map((habit) => (
-                // Cards fade in and out as they're added or hidden, and slide when the order changes.
-                <Reanimated.View key={habit.id} entering={enter} exiting={exit} layout={layout} style={wide ? styles.gridItem : undefined}>
-                <HabitCard
-                  habit={habit}
-                  days={days}
-                  today={today}
-                  theme={theme}
-                  showWeek={settings.weekStrip}
-                  onCheck={() => increment(habit.id, today)}
-                  onDecrement={() => decrement(habit.id, today)}
-                  onToggleSkip={() => toggleSkip(habit.id, today)}
-                  onDayPress={(day) => toggle(habit.id, day)}
-                />
+            {groups.map((g) => (
+              <Reanimated.View key={g.key} entering={enter} exiting={exit} layout={layout} style={styles.group}>
+                {settings.groupByTime && (
+                  <Text style={[styles.groupTitle, { color: theme.muted }]} accessibilityRole="header">
+                    {GROUP_TITLES[g.key].toUpperCase()}
+                  </Text>
+                )}
+                <Reanimated.View layout={layout} style={[styles.list, wide && styles.grid]}>
+                  {g.habits.map(card)}
                 </Reanimated.View>
-              ))}
-            </Reanimated.View>
+              </Reanimated.View>
+            ))}
             {hidden.length > 0 && (
               <Reanimated.View entering={enter} exiting={exit} layout={layout}>
               <Pressable
@@ -247,6 +284,13 @@ export default function Home() {
   );
 }
 
+const GROUP_TITLES: Record<Group['key'], string> = {
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  evening: 'Evening',
+  anytime: 'Any time',
+};
+
 /** "finished", "not due today", or "hidden" when both settings hide habits. */
 function hiddenLabel(hidingFinished: boolean, showNotDue: boolean): string {
   if (hidingFinished && !showNotDue) return 'hidden';
@@ -273,10 +317,13 @@ const styles = StyleSheet.create({
   emptyIcon: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   emptyTitle: { fontSize: 22, fontWeight: '700' },
   emptyText: { fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 380 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  chipDot: { width: 10, height: 10, borderRadius: 5 },
-  chipText: { fontSize: 14, fontWeight: '600' },
+  points: { gap: 12, alignSelf: 'stretch', maxWidth: 420, width: '100%', marginVertical: 8 },
+  point: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  pointIcon: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  pointText: { flex: 1, fontSize: 15, lineHeight: 21 },
+  ideasTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginTop: 10, textAlign: 'center' },
+  group: { gap: 10 },
+  groupTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, paddingHorizontal: 4 },
   footer: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
   footerLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
   footerText: { fontSize: 14, fontWeight: '600' },

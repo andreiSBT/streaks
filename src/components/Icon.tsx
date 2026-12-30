@@ -26,10 +26,20 @@ const ICONS = {
   calendar: ['M8 2v4', 'M16 2v4', 'M3 10h18', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'],
   download: ['M12 15V3', 'M7 10l5 5 5-5', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'],
   upload: ['M12 3v12', 'M17 8l-5-5-5 5', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'],
+  pause: ['M8 5v14', 'M16 5v14'],
+  play: ['M7 4.5v15l12-7.5z'],
+  note: ['M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z', 'M14 3v6h6', 'M8 13h8', 'M8 17h5'],
+  timer: ['M10 2h4', 'M12 14l3-3'],
+  lock: ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z'],
+  share: ['M12 3v12', 'M8 7l4-4 4 4', 'M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5'],
+  qr: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h3v3h-3z', 'M20 14v.01', 'M14 20h.01', 'M20 20v1', 'M17 17h3v3'],
+  swap: ['M7 4 3 8l4 4', 'M3 8h14', 'M17 20l4-4-4-4', 'M21 16H7'],
+  reset: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5'],
 } as const;
 
 const CIRCLES: Partial<Record<IconName, { cx: number; cy: number; r: number }[]>> = {
   award: [{ cx: 12, cy: 8, r: 6 }],
+  timer: [{ cx: 12, cy: 14, r: 8 }],
   settings: [
     { cx: 17, cy: 17, r: 3 },
     { cx: 7, cy: 7, r: 3 },

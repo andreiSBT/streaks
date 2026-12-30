@@ -2,7 +2,7 @@
 
 import { addDays, fromKey, weekdayOrder } from './dates.ts';
 import { labelOf } from './habitOps.ts';
-import { completionRate, isScheduled, weekStartOf, scheduleOf, startOf, streakOf, type Unit } from './schedule.ts';
+import { completionRate, isQuit, isScheduled, weekStartOf, scheduleOf, startOf, streakOf, type Unit } from './schedule.ts';
 import type { Habit } from './types.ts';
 
 export type WeekPoint = { week: string; hit: number; due: number; rate: number | null };
@@ -14,6 +14,8 @@ export type WeekPoint = { week: string; hit: number; due: number; rate: number |
  * progress so far for the current week.
  */
 export function weeklyTrend(habits: Habit[], today: string, weeks = 12): WeekPoint[] {
+  // Quit habits have no check-ins to count.
+  habits = habits.filter((h) => !isQuit(h));
   const thisWeek = weekStartOf(today);
   return Array.from({ length: weeks }, (_, i) => {
     const week = addDays(thisWeek, -7 * (weeks - 1 - i));
@@ -64,6 +66,8 @@ const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
  * they're left out.
  */
 export function weekdayRates(habits: Habit[], today: string, weeks = 12): WeekdayPoint[] {
+  // Quit habits have no check-ins to count.
+  habits = habits.filter((h) => !isQuit(h));
   const order = weekdayOrder();
   const points = order.map((weekday) => ({ weekday, label: WEEKDAY_LABELS[weekday], hit: 0, due: 0, rate: null as number | null }));
   for (const h of habits) {

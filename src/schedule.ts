@@ -38,7 +38,32 @@ export function startOf(h: Habit): string {
   let first = toKey(new Date(h.createdAt));
   for (const d of h.done) if (d < first) first = d;
   for (const d of h.skips ?? []) if (d < first) first = d;
+  for (const d of h.slips ?? []) if (d < first) first = d;
   return first;
+}
+
+export const isQuit = (h: Habit) => h.kind === 'quit';
+
+/** Whole days from `a` to `b` (b later = positive). */
+export function daysBetween(a: string, b: string): number {
+  const [x, y] = [fromKey(a), fromKey(b)];
+  return Math.round((Date.UTC(y.getFullYear(), y.getMonth(), y.getDate()) - Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())) / 86_400_000);
+}
+
+/**
+ * Quit habits: the current streak is the days since the last slip (or since
+ * the start); best is the longest such run. A slip today resets it to 0.
+ */
+function quitStreak(h: Habit, today: string): Streak {
+  let prev = startOf(h);
+  let best = 0;
+  for (const s of h.slips ?? []) {
+    if (s > today) break;
+    best = Math.max(best, daysBetween(prev, s));
+    prev = s;
+  }
+  const current = Math.max(0, daysBetween(prev, today));
+  return { current, best: Math.max(best, current), unit: 'day' };
 }
 
 type Status = 'hit' | 'miss' | 'neutral';
@@ -89,6 +114,7 @@ export type Streak = { current: number; best: number; unit: Unit };
  * rest days pause a streak without breaking it; today never breaks it.
  */
 export function streakOf(h: Habit, today: string): Streak {
+  if (isQuit(h)) return quitStreak(h, today);
   let current = 0;
   let best = 0;
   for (const s of periods(h, today)) {
@@ -102,6 +128,20 @@ export type Rate = { rate: number; label: string };
 
 /** Share of scheduled days done in the last 30 days (weekly habits: last 4 full weeks). */
 export function completionRate(h: Habit, today: string): Rate {
+  if (isQuit(h)) {
+    // Share of the last 30 days (up to yesterday) without a slip.
+    const slips = new Set(h.slips ?? []);
+    const start = startOf(h);
+    let clean = 0;
+    let total = 0;
+    for (let i = 1; i <= 30; i++) {
+      const d = addDays(today, -i);
+      if (d < start) break;
+      total++;
+      if (!slips.has(d)) clean++;
+    }
+    return { rate: total ? clean / total : 0, label: 'Clean days, last 30' };
+  }
   const done = new Set(h.done);
   const skips = new Set(h.skips ?? []);
   const schedule = scheduleOf(h);
@@ -143,10 +183,11 @@ export function completionRate(h: Habit, today: string): Rate {
   return { rate: due ? hit / due : 0, label: 'Last 30 days' };
 }
 
-export type DayState = 'done' | 'partial' | 'skipped' | 'rest' | 'empty';
+export type DayState = 'done' | 'partial' | 'skipped' | 'rest' | 'empty' | 'slipped';
 
-/** How to draw one day for a habit. */
+/** How to draw one day for a habit. Quit habits: every day since the start is clean ('done') unless it slipped. */
 export function dayState(h: Habit, day: string): DayState {
+  if (isQuit(h)) return h.slips?.includes(day) ? 'slipped' : day >= startOf(h) ? 'done' : 'empty';
   if (h.done.includes(day)) return 'done';
   if (h.skips?.includes(day)) return 'skipped';
   if ((h.counts?.[day] ?? 0) > 0) return 'partial';
@@ -170,6 +211,8 @@ export type Today = {
   rest: boolean;
   /** Weekly habits: days done this week and the target. */
   week?: { done: number; target: number };
+  /** Quit habits: whether today has a slip. */
+  slipped?: boolean;
 };
 
 export function todayOf(h: Habit, today: string): Today {
@@ -177,6 +220,8 @@ export function todayOf(h: Habit, today: string): Today {
   const done = h.done.includes(today);
   const skipped = !!h.skips?.includes(today);
   const base = { done, skipped, count: countOn(h, today), goal: goalOf(h) };
+  // Quit habits are never "due": there's nothing to tick off.
+  if (isQuit(h)) return { ...base, done: false, skipped: false, rest: false, due: false, slipped: !!h.slips?.includes(today) };
 
   if (schedule.kind === 'weekly') {
     const first = weekStartOf(today);

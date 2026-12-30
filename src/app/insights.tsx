@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart, type Bar } from '../components/BarChart';
 import { useScreenHeader } from '../components/HomeButton';
 import { Icon } from '../components/Icon';
+import { RecapSection } from '../components/Recap';
 import { Section } from '../components/ui';
 import { fromKey } from '../dates';
 import { labelOf } from '../habitOps';
@@ -141,6 +142,8 @@ export default function InsightsScreen() {
           </Section>
         </View>
       </View>
+
+      <RecapSection habits={active} today={today} theme={theme} />
 
       <Section title="By habit" theme={theme}>
         <View style={[styles.tableHead, { borderBottomColor: theme.border }]}>

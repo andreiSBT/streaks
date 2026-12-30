@@ -71,3 +71,8 @@ export function msUntilNext(hour: number, minute: number, now = new Date()): num
   if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
   return next.getTime() - now.getTime();
 }
+
+/** "Mar 4", or "Mar 4, 2025" with the year. */
+export function shortDate(day: string, withYear = false): string {
+  return fromKey(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
+}

@@ -16,6 +16,10 @@ export type Settings = {
   weekStrip: boolean;
   celebrations: boolean;
   haptics: boolean;
+  /** Home screen sections for morning, afternoon, evening and any time. */
+  groupByTime: boolean;
+  /** Phones: ask for Face ID, fingerprint or the device passcode to open. */
+  appLock: boolean;
 };
 
 export const COLORS = ['#F97316', '#EF4444', '#EC4899', '#8B5CF6', '#3B82F6', '#14B8A6', '#22C55E', '#EAB308'];
@@ -29,6 +33,8 @@ export const DEFAULT_SETTINGS: Settings = {
   weekStrip: true,
   celebrations: true,
   haptics: true,
+  groupByTime: false,
+  appLock: false,
 };
 
 const oneOf = <T>(value: unknown, options: readonly T[], fallback: T): T =>
@@ -50,6 +56,8 @@ export function normalizeSettings(raw: unknown): Settings {
     weekStrip: bool(s.weekStrip, d.weekStrip),
     celebrations: bool(s.celebrations, d.celebrations),
     haptics: bool(s.haptics, d.haptics),
+    groupByTime: bool(s.groupByTime, d.groupByTime),
+    appLock: bool(s.appLock, d.appLock),
   };
 }
 

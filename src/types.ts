@@ -28,4 +28,20 @@ export type Habit = {
   icon?: string;
   /** A notification at this local time on days the habit is still to do. */
   reminder?: { hour: number; minute: number };
+  /** 'quit': something to stop doing. Tracks slips instead of check-ins; absent = a habit to build. */
+  kind?: 'quit';
+  /** Quit habits: days the habit slipped. */
+  slips?: string[];
+  /** What the daily goal counts, e.g. "glasses" or "min". */
+  unit?: string;
+  /** Short notes on days, keyed by day. */
+  notes?: Record<string, string>;
+  /** A pause in progress: its days are skipped, so streaks are kept. */
+  pause?: { from: string; to: string };
+  /** When in the day it's usually done; absent = any time. */
+  timeOfDay?: TimeOfDay;
+  /** Length of the built-in timer, in minutes. */
+  timer?: number;
 };
+
+export type TimeOfDay = 'morning' | 'afternoon' | 'evening';

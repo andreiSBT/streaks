@@ -143,6 +143,7 @@ export function Stepper({
   theme,
   format = String,
   label,
+  step = (v, dir) => v + dir,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -151,11 +152,13 @@ export function Stepper({
   theme: Theme;
   format?: (v: number) => string;
   label: string;
+  /** The next value up (dir 1) or down (dir −1); default ±1. */
+  step?: (v: number, dir: 1 | -1) => number;
 }) {
   return (
     <View style={styles.stepper} accessibilityLabel={label}>
       <Pressable
-        onPress={() => onChange(Math.max(min, value - 1))}
+        onPress={() => onChange(Math.max(min, step(value, -1)))}
         disabled={value <= min}
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
@@ -166,7 +169,7 @@ export function Stepper({
       </Pressable>
       <Text style={[styles.stepValue, { color: theme.text }]}>{format(value)}</Text>
       <Pressable
-        onPress={() => onChange(Math.min(max, value + 1))}
+        onPress={() => onChange(Math.min(max, step(value, 1)))}
         disabled={value >= max}
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label}`}

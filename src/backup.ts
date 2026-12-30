@@ -1,25 +1,20 @@
-import { Platform, Share } from 'react-native';
-
+// Web and desktop backups: .json files downloaded and picked by the browser.
 import { todayKey } from './dates';
 
-/** True where backups go through real files (web and the Electron desktop app). */
-export const fileBackups = Platform.OS === 'web';
+/** Backups go through real files everywhere (phones: backup.native.ts). */
+export const fileBackups = true;
 
-/** Web: downloads the backup as a .json file. Mobile: opens the share sheet with its text. */
+/** Downloads the backup as a .json file. */
 export async function shareBackup(json: string): Promise<void> {
-  if (fileBackups) {
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `streaks-backup-${todayKey()}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return;
-  }
-  await Share.share({ message: json, title: 'Streaks backup' });
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `streaks-backup-${todayKey()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Web only: opens a file picker and resolves with the chosen file's text, or null if cancelled. */
+/** Opens a file picker and resolves with the chosen file's text, or null if cancelled. */
 export function pickBackupFile(): Promise<string | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');

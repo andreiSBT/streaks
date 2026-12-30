@@ -1,14 +1,18 @@
 import Constants from 'expo-constants';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fileBackups, pickBackupFile, shareBackup } from '../backup';
+import { lockAvailable, unlock } from '../appLock';
+import { pickBackupFile, shareBackup } from '../backup';
 import { useScreenHeader } from '../components/HomeButton';
 import { Toggle } from '../components/Toggle';
-import { Button, Row, Section, Segmented } from '../components/ui';
+import { Button, Row, Section, Segmented, Stepper } from '../components/ui';
+import { addDays, shortDate } from '../dates';
+import { pausedOn } from '../habitOps';
+import { useToday } from '../useToday';
 import { hapticsSupported, tap } from '../haptics';
 import { desktop } from '../desktop';
 import { enter, exit, layout } from '../motion';
@@ -83,18 +87,48 @@ function OpenAtLogin({ theme }: { theme: ReturnType<typeof useTheme> }) {
   );
 }
 
+/** Phones with Face ID, a fingerprint or a passcode: ask for it to open Streaks. */
+function AppLockSection({ theme }: { theme: ReturnType<typeof useTheme> }) {
+  const { settings, setSettings } = useStore();
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    lockAvailable().then(setAvailable).catch(() => {});
+  }, []);
+  if (!available && !settings.appLock) return null;
+  return (
+    <Section title="Privacy" theme={theme} footer="Asks for Face ID, your fingerprint or your passcode when you open Streaks, and hides your habits in the app switcher.">
+      <Row label="App lock" theme={theme} last>
+        <Toggle
+          value={settings.appLock}
+          onChange={async (on) => {
+            // Check it works before relying on it.
+            if (on && !(await unlock())) return;
+            tap();
+            setSettings({ appLock: on });
+          }}
+          theme={theme}
+          label="App lock"
+        />
+      </Row>
+    </Section>
+  );
+}
+
 type Status = { tone: 'ok' | 'error'; text: string } | null;
 
 export default function SettingsScreen() {
   const theme = useTheme();
-  const { habits, settings, setSettings, exportBackup, replaceAll, resetAll } = useStore();
+  const { habits, active, settings, setSettings, exportBackup, replaceAll, resetAll, startVacation, endVacation } = useStore();
+  const today = useToday();
+  const [vacationDays, setVacationDays] = useState(7);
+  const pausable = active.filter((h) => h.kind !== 'quit');
+  const onVacation = pausable.length > 0 && pausable.every((h) => pausedOn(h, today));
+  const vacationEnd = onVacation ? pausable.map((h) => h.pause!.to).sort().at(-1)! : '';
   const { reminder } = settings;
   const pushStatus = usePushStatus();
   const header = useScreenHeader(theme, 'Settings');
 
   const [status, setStatus] = useState<Status>(null);
-  const [pasteOpen, setPasteOpen] = useState(false);
-  const [pasted, setPasted] = useState('');
   const [pending, setPending] = useState<Habit[] | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const insets = useSafeAreaInsets();
@@ -107,7 +141,7 @@ export default function SettingsScreen() {
   }, [status]);
 
   /** A plain on/off setting, with a tap of feedback. */
-  const flip = (key: 'showNotDue' | 'weekStrip' | 'celebrations' | 'haptics') => (value: boolean) => {
+  const flip = (key: 'showNotDue' | 'weekStrip' | 'celebrations' | 'haptics' | 'groupByTime') => (value: boolean) => {
     setSettings({ [key]: value } as Partial<Settings>);
     tap();
   };
@@ -137,8 +171,7 @@ export default function SettingsScreen() {
   };
 
   const startImport = async () => {
-    if (!fileBackups) return setPasteOpen((v) => !v);
-    const text = await pickBackupFile();
+    const text = await pickBackupFile().catch(() => null);
     if (text) stageImport(text);
   };
 
@@ -191,10 +224,67 @@ export default function SettingsScreen() {
             theme={theme}
           />
         </Row>
-        <Row label="Show habits not due today" theme={theme} last>
+        <Row label="Show habits not due today" theme={theme}>
           <Toggle value={settings.showNotDue} onChange={flip('showNotDue')} theme={theme} label="Show habits not due today" />
         </Row>
+        <Row label="Group by time of day" theme={theme} last>
+          <Toggle value={settings.groupByTime} onChange={flip('groupByTime')} theme={theme} label="Group by time of day" />
+        </Row>
       </Section>
+
+      {pausable.length > 0 && (
+        <Section
+          title="Vacation mode"
+          theme={theme}
+          footer={
+            onVacation
+              ? 'Ending the break early clears the rest of it, so today counts again.'
+              : 'Pauses every habit at once. Paused days are skipped, so streaks are kept and reminders stay quiet. Habits to quit keep counting.'
+          }
+        >
+          {onVacation ? (
+            <Row label={`On a break until ${shortDate(vacationEnd)}`} theme={theme} last>
+              <Button
+                label="End break"
+                icon="play"
+                theme={theme}
+                onPress={() => {
+                  tap();
+                  endVacation(today);
+                }}
+              />
+            </Row>
+          ) : (
+            <>
+              <Row label="Length" theme={theme}>
+                <Stepper
+                  value={vacationDays}
+                  min={1}
+                  max={60}
+                  onChange={(n) => {
+                    tap();
+                    setVacationDays(n);
+                  }}
+                  theme={theme}
+                  format={(n) => `${n} day${n === 1 ? '' : 's'}`}
+                  label="break length"
+                />
+              </Row>
+              <Row label={`Until ${shortDate(addDays(today, vacationDays - 1))}`} theme={theme} last>
+                <Button
+                  label="Start break"
+                  icon="pause"
+                  theme={theme}
+                  onPress={() => {
+                    tap();
+                    startVacation(today, vacationDays);
+                  }}
+                />
+              </Row>
+            </>
+          )}
+        </Section>
+      )}
 
       <Section title="Calendar" theme={theme} footer="Used for weekly habits, calendars and charts.">
         <Row label="Week starts on" theme={theme} last>
@@ -242,16 +332,15 @@ export default function SettingsScreen() {
 
       {desktop && <OpenAtLogin theme={theme} />}
 
+      <AppLockSection theme={theme} />
+
       <Section
         title="Backup"
         theme={theme}
-        footer={
-          fileBackups
-            ? 'Export saves a .json file. Import replaces your current habits with the ones in a backup file.'
-            : 'Export shares your data as text: save it to Notes or Files. Import by pasting that text back.'
-        }
+        footer="Export saves a .json file you can keep anywhere. Import replaces your current habits with the ones in a backup file. To copy everything straight to a new phone or computer, use Move to another device."
       >
         <View style={styles.padded}>
+          <Button label="Move to another device" icon="swap" theme={theme} onPress={() => router.push('/transfer')} />
           <View style={styles.buttonRow}>
             <Button
               label="Export"
@@ -263,20 +352,6 @@ export default function SettingsScreen() {
             />
             <Button label="Import…" icon="upload" theme={theme} onPress={startImport} style={styles.flex} />
           </View>
-
-          {pasteOpen && !pending && (
-            <Animated.View entering={enter} exiting={exit} style={styles.pasteBox}>
-              <TextInput
-                value={pasted}
-                onChangeText={setPasted}
-                multiline
-                placeholder="Paste your backup here"
-                placeholderTextColor={theme.muted}
-                style={[styles.paste, { color: theme.text, borderColor: theme.border }]}
-              />
-              <Button label="Check backup" theme={theme} disabled={!pasted.trim()} onPress={() => stageImport(pasted)} />
-            </Animated.View>
-          )}
 
           {pending && (
             <Animated.View entering={enter} exiting={exit} style={styles.confirm}>
@@ -295,8 +370,6 @@ export default function SettingsScreen() {
                     replaceAll(pending);
                     setStatus({ tone: 'ok', text: `Restored ${pending.length} habit${pending.length === 1 ? '' : 's'}.` });
                     setPending(null);
-                    setPasted('');
-                    setPasteOpen(false);
                   }}
                 />
               </View>
@@ -350,9 +423,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   stepper: { paddingHorizontal: 12, paddingVertical: 4 },
   time: { fontSize: 16, fontWeight: '600', minWidth: 76, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  paste: { borderWidth: 1, borderRadius: 10, padding: 10, minHeight: 110, fontSize: 13, textAlignVertical: 'top' },
   confirm: { gap: 10 },
-  pasteBox: { gap: 12 },
   confirmText: { fontSize: 15, lineHeight: 21 },
   about: { textAlign: 'center', fontSize: 13 },
 });

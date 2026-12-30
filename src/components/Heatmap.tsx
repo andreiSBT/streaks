@@ -19,12 +19,16 @@ type Props = {
   habit: Habit;
   today: string;
   theme: Theme;
-  /** Tap on a day: empty → done → skipped → empty. */
+  /** Tap on a day: empty → done → skipped → empty (quit habits: slipped ⇄ clean). */
   onCycle: (day: string) => void;
+  /** Long press on a day, e.g. to write a note for it. */
+  onLongPress?: (day: string) => void;
+  /** A day to outline, e.g. the one whose note is open. */
+  selected?: string;
 };
 
 /** A weeks × 7 calendar that sizes its squares to fit the available width. */
-export function Heatmap({ weeks, end, habit, today, theme, onCycle }: Props) {
+export function Heatmap({ weeks, end, habit, today, theme, onCycle, onLongPress, selected }: Props) {
   const color = habit.color;
   const [width, setWidth] = useState(0);
   const last = end ?? today;
@@ -75,7 +79,9 @@ export function Heatmap({ weeks, end, habit, today, theme, onCycle }: Props) {
               const isDone = state === 'done';
               const bg = future
                 ? 'transparent'
-                : isDone
+                : state === 'slipped'
+                  ? withAlpha(theme.danger, 0.2)
+                  : isDone
                   ? color
                   : state === 'partial'
                     ? withAlpha(color, 0.2 + (countOn(habit, day) / goalOf(habit)) * 0.5)
@@ -90,9 +96,11 @@ export function Heatmap({ weeks, end, habit, today, theme, onCycle }: Props) {
                     tap();
                     onCycle(day);
                   }}
+                  onLongPress={onLongPress ? () => onLongPress(day) : undefined}
+                  delayLongPress={400}
                   accessibilityRole="checkbox"
-                  accessibilityLabel={`${fromKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? ', skipped' : state === 'rest' ? ', rest day' : ''}`}
-                  aria-checked={isDone}
+                  accessibilityLabel={`${fromKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${state === 'skipped' ? ', skipped' : state === 'rest' ? ', rest day' : state === 'slipped' ? ', slipped' : ''}${habit.notes?.[day] ? `, note: ${habit.notes[day]}` : ''}`}
+                  aria-checked={habit.kind === 'quit' ? state === 'slipped' : isDone}
                   aria-disabled={future}
                   style={({ pressed }) => [
                     {
@@ -104,11 +112,17 @@ export function Heatmap({ weeks, end, habit, today, theme, onCycle }: Props) {
                       justifyContent: 'center',
                     },
                     day === today && { borderWidth: 2, borderColor: color },
+                    day === selected && { borderWidth: 2, borderColor: theme.text },
                     pressed && styles.pressed,
                   ]}
                 >
                   {state === 'skipped' && !future ? (
                     <Icon name="minus" size={Math.max(8, cell - 8)} color={theme.muted} strokeWidth={3} />
+                  ) : state === 'slipped' ? (
+                    <Icon name="x" size={Math.max(8, cell - 8)} color={theme.danger} strokeWidth={3} />
+                  ) : null}
+                  {habit.notes?.[day] ? (
+                    <View style={[styles.noteDot, { backgroundColor: isDone ? '#fff' : theme.text }]} />
                   ) : null}
                 </Pressable>
               );
@@ -127,4 +141,5 @@ const styles = StyleSheet.create({
   month: { position: 'absolute', left: 0, width: 48, fontSize: 11, fontWeight: '600' },
   rowLabel: { fontSize: 10, fontWeight: '600' },
   pressed: { opacity: 0.6, transform: [{ scale: 0.88 }] },
+  noteDot: { position: 'absolute', top: 2, right: 2, width: 4, height: 4, borderRadius: 2 },
 });

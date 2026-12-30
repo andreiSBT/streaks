@@ -26,7 +26,16 @@ npx expo lint
 
 - **Schedules:** every day, chosen weekdays (other days are rest days), or N times a week (streaks count weeks). Set when creating a habit (More options) or later on its page.
 - **Skip days:** long-press a habit's circle, or use "Skip today", to pause a streak without breaking it.
-- **Count goals:** e.g. 8 glasses of water; tap to count up, the day completes at the goal.
+- **Amounts with units:** goals like "8 glasses", "20 pages" or "30 min" (up to 1000), with a quick +5 (or +10) button for bigger goals.
+- **Habits to quit:** track something you're stopping; shows days since the last slip and the longest run.
+- **Notes:** a short note on any day (press and hold a calendar square, or use the Notes section); days with notes get a dot.
+- **Pause and vacation mode:** pause one habit for 3 days to 2 weeks, or every habit at once from Settings; paused days are skipped, so streaks are kept and reminders stay quiet.
+- **Timer:** give a habit a timer; when it ends it ticks the habit off (or adds its minutes, for habits counted in minutes). Phones also get an alert if the app is in the background.
+- **Time of day:** morning, afternoon or evening; group the home screen by it, and a habit's reminder moves to match.
+- **Starter ideas and welcome screen:** ready-made habits (with goals, units and timers) to add in one tap.
+- **Recap:** a month or year in numbers on the Insights screen, shareable as text or as an image.
+- **App lock (phones):** Face ID, fingerprint or passcode to open, and habits hidden in the app switcher.
+- **Move to another device:** a one-time code and QR code copy everything to another device, with no account. The backup is encrypted on the device (AES-256-GCM, key derived from the code), held by the server for 10 minutes, and deleted on first download (`api/transfer.ts`).
 - **Milestones:** a celebration at 7, 30, 100 and 365 days (4, 12, 26, 52 weeks), plus badges on each habit.
 - **Archive:** hide a habit from the daily list but keep its history; restore any time. Archive and delete both show an Undo bar.
 - **Insights:** weekly completion trend, best day of the week, and a per-habit table.
@@ -38,7 +47,7 @@ npx expo lint
   - Website: web push from a Vercel function on a 15-minute schedule. iPhone/iPad need Add to Home Screen first.
   - Desktop: closing the window hides it; the app keeps running (tray icon on Windows/Linux, Dock on macOS) and can open at login.
 - **Settings:** theme; last-7-days strip on cards; finished habits kept in place, moved to the bottom or hidden; habits not due today shown or hidden; week starts on Monday or Sunday; milestone celebrations; haptics (phones).
-- Plus: personal-best badges, backup export/import, browser tab titles per screen.
+- Plus: personal-best badges, backup export/import as .json files on every platform, browser tab titles per screen.
 
 ## Layout
 

@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { stepGoal, GOAL_MAX, UNIT_MAX, TIMER_MAX } from '../habitOps';
 import { tap } from '../haptics';
 import { enter, exit, layout } from '../motion';
 import { COLORS, type NewHabit } from '../store';
+import { describeTemplate, TEMPLATES } from '../templates';
 import type { Theme } from '../theme';
-import type { Schedule } from '../types';
+import type { Schedule, TimeOfDay } from '../types';
 import { ColorPicker } from './ColorPicker';
 import { Icon } from './Icon';
 import { ScheduleEditor } from './ScheduleEditor';
-import { Stepper, type PressState } from './ui';
+import { Segmented, Stepper, type PressState } from './ui';
 
 type Props = {
   theme: Theme;
@@ -23,13 +25,68 @@ type Props = {
 
 const DAILY: Schedule = { kind: 'daily' };
 
-/** A "New habit" button that expands into a name + colour form, with schedule and goal under "More options". */
+type Kind = 'build' | 'quit';
+const KINDS: { value: Kind; label: string }[] = [
+  { value: 'build', label: 'To build' },
+  { value: 'quit', label: 'To quit' },
+];
+
+export type TimeChoice = TimeOfDay | 'any';
+export const TIME_CHOICES: { value: TimeChoice; label: string }[] = [
+  { value: 'any', label: 'Any' },
+  { value: 'morning', label: 'Morning' },
+  { value: 'afternoon', label: 'Afternoon' },
+  { value: 'evening', label: 'Evening' },
+];
+
+/** Timer lengths: 1–10 minutes by 1, then by 5. 0 = no timer. */
+export function stepTimer(v: number, dir: 1 | -1): number {
+  if (dir > 0) return v < 10 ? v + 1 : v + 5;
+  return v <= 10 ? v - 1 : v - 5;
+}
+
+export const formatGoal = (n: number, unit?: string) => (n === 1 ? 'Once' : unit ? `${n} ${unit}` : `${n}×`);
+
+/** Ready-made habits; one tap adds one. */
+export function TemplateChips({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) => void }) {
+  return (
+    <View style={styles.chips}>
+      {TEMPLATES.map((t) => (
+        <Pressable
+          key={t.name}
+          onPress={() => {
+            tap();
+            onPick(t);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Add ${t.name}: ${describeTemplate(t)}`}
+          style={({ pressed, hovered }: PressState) => [
+            styles.chip,
+            { borderColor: hovered ? theme.muted : theme.border, backgroundColor: theme.card, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Text style={styles.chipIcon}>{t.icon}</Text>
+          <View>
+            <Text style={[styles.chipText, { color: theme.text }]}>{t.name}</Text>
+            <Text style={[styles.chipDetail, { color: theme.muted }]}>{describeTemplate(t)}</Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** A "New habit" button that expands into a form, with schedule, goal and more under "More options". */
 export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(nextColor);
+  const [kind, setKind] = useState<Kind>('build');
   const [more, setMore] = useState(false);
   const [schedule, setSchedule] = useState<Schedule>(DAILY);
   const [goal, setGoal] = useState(1);
+  const [unit, setUnit] = useState('');
+  const [time, setTime] = useState<TimeChoice>('any');
+  const [timer, setTimer] = useState(0);
   // Reset the colour each time the form opens (adjusting state during render, not in an effect).
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -37,19 +94,28 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
     if (open) setColor(nextColor);
   }
   const canAdd = name.trim().length > 0;
+  const quit = kind === 'quit';
 
   const close = () => {
     onOpenChange(false);
     setName('');
+    setKind('build');
     setMore(false);
     setSchedule(DAILY);
     setGoal(1);
+    setUnit('');
+    setTime('any');
+    setTimer(0);
   };
 
   const submit = () => {
     if (!canAdd) return;
     tap();
-    onAdd({ name, color, schedule, goal });
+    onAdd(
+      quit
+        ? { name, color, kind: 'quit' }
+        : { name, color, schedule, goal, unit, timeOfDay: time === 'any' ? undefined : time, timer: timer || undefined },
+    );
     close();
   };
 
@@ -79,7 +145,7 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
           value={name}
           onChangeText={setName}
           onSubmitEditing={submit}
-          placeholder="e.g. Read 10 pages"
+          placeholder={quit ? 'e.g. No snacks after dinner' : 'e.g. Read 10 pages'}
           placeholderTextColor={theme.muted}
           returnKeyType="done"
           maxLength={60}
@@ -96,31 +162,105 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
           <Icon name="x" size={16} color={theme.muted} strokeWidth={2.4} />
         </Pressable>
       </View>
-      {more ? (
-        <Animated.View entering={enter} layout={layout} style={[styles.more, { borderColor: theme.border }]}>
-          <ScheduleEditor value={schedule} onChange={setSchedule} color={color} theme={theme} />
-          <View style={styles.goalRow}>
-            <Text style={[styles.goalLabel, { color: theme.text }]}>Times per day</Text>
-            <Stepper
-              value={goal}
-              min={1}
-              max={20}
-              onChange={(n) => {
+
+      <Animated.View layout={layout} style={styles.kindRow}>
+        <Text style={[styles.goalLabel, { color: theme.text }]}>A habit</Text>
+        <Segmented
+          options={KINDS}
+          value={kind}
+          onChange={(k) => {
+            tap();
+            setKind(k);
+          }}
+          theme={theme}
+        />
+      </Animated.View>
+      {quit && (
+        <Animated.Text entering={enter} exiting={exit} layout={layout} style={[styles.hint, { color: theme.muted }]}>
+          Counts the days since you last slipped. Tap its circle on a day you slip.
+        </Animated.Text>
+      )}
+
+      {!name.trim() && (
+        <Animated.View entering={enter} exiting={exit} layout={layout} style={styles.ideas}>
+          <Text style={[styles.ideasTitle, { color: theme.muted }]}>OR PICK AN IDEA</Text>
+          <TemplateChips
+            theme={theme}
+            onPick={(t) => {
+              onAdd(t);
+              close();
+            }}
+          />
+        </Animated.View>
+      )}
+
+      {!quit &&
+        (more ? (
+          <Animated.View entering={enter} exiting={exit} layout={layout} style={[styles.more, { borderColor: theme.border }]}>
+            <ScheduleEditor value={schedule} onChange={setSchedule} color={color} theme={theme} />
+            <View style={styles.goalRow}>
+              <Text style={[styles.goalLabel, { color: theme.text }]}>Daily goal</Text>
+              <Stepper
+                value={goal}
+                min={1}
+                max={GOAL_MAX}
+                step={stepGoal}
+                onChange={(n) => {
+                  tap();
+                  setGoal(n);
+                }}
+                theme={theme}
+                format={(n) => formatGoal(n, unit.trim())}
+                label="daily goal"
+              />
+            </View>
+            {goal > 1 && (
+              <Animated.View entering={enter} exiting={exit} style={styles.goalRow}>
+                <Text style={[styles.goalLabel, { color: theme.text }]}>Counted in</Text>
+                <TextInput
+                  value={unit}
+                  onChangeText={setUnit}
+                  placeholder="times, glasses, min…"
+                  placeholderTextColor={theme.muted}
+                  maxLength={UNIT_MAX}
+                  accessibilityLabel="Unit"
+                  style={[styles.input, styles.unitInput, { color: theme.text, borderColor: theme.border }]}
+                />
+              </Animated.View>
+            )}
+            <Text style={[styles.goalLabel, { color: theme.text }]}>Time of day</Text>
+            <Segmented
+              options={TIME_CHOICES}
+              value={time}
+              onChange={(v) => {
                 tap();
-                setGoal(n);
+                setTime(v);
               }}
               theme={theme}
-              format={(n) => (n === 1 ? 'Once' : `${n}×`)}
-              label="daily goal"
             />
-          </View>
-        </Animated.View>
-      ) : (
-        <Pressable onPress={() => setMore(true)} accessibilityRole="button" hitSlop={6} style={styles.moreLink}>
-          <Text style={[styles.moreText, { color: theme.muted }]}>More options: schedule and daily goal</Text>
-          <Icon name="chevron-right" size={15} color={theme.muted} />
-        </Pressable>
-      )}
+            <View style={styles.goalRow}>
+              <Text style={[styles.goalLabel, { color: theme.text }]}>Timer</Text>
+              <Stepper
+                value={timer}
+                min={0}
+                max={TIMER_MAX}
+                step={stepTimer}
+                onChange={(n) => {
+                  tap();
+                  setTimer(n);
+                }}
+                theme={theme}
+                format={(n) => (n === 0 ? 'Off' : `${n} min`)}
+                label="timer length"
+              />
+            </View>
+          </Animated.View>
+        ) : (
+          <Pressable onPress={() => setMore(true)} accessibilityRole="button" hitSlop={6} style={styles.moreLink}>
+            <Text style={[styles.moreText, { color: theme.muted }]}>More options: schedule, goal, time and timer</Text>
+            <Icon name="chevron-right" size={15} color={theme.muted} />
+          </Pressable>
+        ))}
       <Animated.View layout={layout} style={styles.footer}>
         <ColorPicker value={color} onChange={setColor} theme={theme} />
         <Pressable
@@ -158,7 +298,10 @@ const styles = StyleSheet.create({
   box: { borderRadius: 18, borderWidth: 1, padding: 14, gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   input: { flex: 1, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16 },
+  unitInput: { flex: 0, width: 170, paddingVertical: 8 },
   close: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  kindRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  hint: { fontSize: 13, lineHeight: 18, marginTop: -6 },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
   add: { borderRadius: 12, paddingHorizontal: 22, paddingVertical: 10 },
   addText: { color: '#fff', fontWeight: '700', fontSize: 15 },
@@ -167,4 +310,11 @@ const styles = StyleSheet.create({
   more: { gap: 14, borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 14 },
   goalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   goalLabel: { fontSize: 16 },
+  ideas: { gap: 8 },
+  ideasTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
+  chipIcon: { fontSize: 20 },
+  chipText: { fontSize: 14, fontWeight: '600' },
+  chipDetail: { fontSize: 12, fontWeight: '500' },
 });

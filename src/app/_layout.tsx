@@ -7,6 +7,7 @@ import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Celebration } from '../components/Celebration';
+import { LockScreen } from '../components/LockScreen';
 import { enter } from '../motion';
 import { UndoToast } from '../components/UndoToast';
 import { useReminders } from '../reminders';
@@ -65,9 +66,12 @@ function ThemedStack() {
         <Stack.Screen name="insights" options={{ title: 'Insights' }} />
         <Stack.Screen name="reorder" options={{ title: 'Reorder' }} />
         <Stack.Screen name="archived" options={{ title: 'Archived' }} />
+        <Stack.Screen name="timer/[id]" options={{ title: 'Timer' }} />
+        <Stack.Screen name="transfer" options={{ title: 'Move to another device' }} />
       </Stack>
       <UndoToast />
       <Celebration />
+      <LockScreen />
     </View>
   );
 }
