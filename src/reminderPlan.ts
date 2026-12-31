@@ -6,7 +6,7 @@
 import { addDays, fromKey } from './dates.ts';
 import { labelOf } from './habitOps.ts';
 import { locale, t, tn } from './i18n.ts';
-import { scheduleOf, todayOf } from './schedule.ts';
+import { goalOf, scheduleOf, todayOf } from './schedule.ts';
 import type { Habit } from './types.ts';
 
 export type Time = { hour: number; minute: number };
@@ -96,6 +96,12 @@ export function horizonDays(ruleCount: number): number {
 }
 
 export type Message = { title: string; body: string; url: string };
+
+/** Notification categories for a habit's own reminder: a "Done" or a "+1" button. */
+export type DoneCategory = 'habit_done' | 'habit_plus';
+export const doneCategory = (h: Habit): DoneCategory => (goalOf(h) > 1 ? 'habit_plus' : 'habit_done');
+/** The button's label for each category, in the current language. */
+export const doneLabels = (): Record<DoneCategory, string> => ({ habit_done: t('Done'), habit_plus: '+1' });
 
 /** Title of the daily summary reminder, in the current language. */
 export const summaryTitle = () => t('Keep your streaks going 🔥');

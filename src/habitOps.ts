@@ -38,6 +38,16 @@ export function increment(h: Habit, day: string, by = 1): Habit {
   return { ...h, counts: { ...(h.counts ?? {}), [day]: next }, skips: without(h.skips, day) };
 }
 
+/**
+ * "Done" on a reminder: one more toward the day's goal (a plain tick when the
+ * goal is 1). Unlike a tap in the app it never undoes anything, so a repeated
+ * or late action is harmless.
+ */
+export function markFromReminder(h: Habit, day: string): Habit {
+  if (h.kind === 'quit' || h.archived || h.done.includes(day)) return h;
+  return increment(h, day, 1);
+}
+
 /** −1 from the day's progress (a completed day drops to goal − 1). */
 export function decrement(h: Habit, day: string): Habit {
   const goal = goalOf(h);

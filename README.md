@@ -36,17 +36,17 @@ npx expo lint
 - **Recap:** a month or year in numbers on the Insights screen, shareable as text or as an image.
 - **App lock (phones):** Face ID, fingerprint or passcode to open, and habits hidden in the app switcher.
 - **Move to another device:** a one-time code and QR code copy everything to another device, with no account. The backup is encrypted on the device (AES-256-GCM, key derived from the code), held by the server for 10 minutes, and deleted on first download (`api/transfer.ts`).
-- **Milestones:** a celebration at 7, 30, 100 and 365 days (4, 12, 26, 52 weeks), plus badges on each habit.
+- **Milestones:** a celebration at 7, 30, 100 and 365 days (4, 12, 26, 52 weeks), plus badges on each habit, and a short moment when you finish the last habit of the day.
 - **Archive:** hide a habit from the daily list but keep its history; restore any time. Archive and delete both show an Undo bar.
 - **Insights:** weekly completion trend, best day of the week, and a per-habit table.
 - **Reorder:** drag habits by their handle (or use the arrow buttons).
 - **Icons:** an optional emoji per habit, shown on cards, in insights and in reminders.
 - **Full history:** each habit's calendar pages back 12 weeks at a time, so any past day can be fixed.
-- **Reminders:** a daily summary of what's left, and an optional reminder per habit. Both stay quiet on days with nothing to do (all done, skipped or resting). They arrive with the app closed on every platform:
+- **Reminders:** a daily summary of what's left, and an optional reminder per habit with a **Done** button (**+1** for counted habits) that ticks it off without opening the app. Taps made while the app is closed wait in a small queue (`src/doneQueue.ts`) and are applied when it next opens; Android handles them in a background task (`src/backgroundTasks.native.ts`, loaded first by `index.ts`), the website in its service worker. Both stay quiet on days with nothing to do (all done, skipped or resting). They arrive with the app closed on every platform:
   - iOS/Android: one-time OS notifications, planned up to 30 days ahead and re-planned whenever habits change.
   - Website: web push from a Vercel function on a 15-minute schedule. iPhone/iPad need Add to Home Screen first.
   - Desktop: closing the window hides it; the app keeps running (tray icon on Windows/Linux, Dock on macOS) and can open at login.
-- **Settings:** theme; last-7-days strip on cards; finished habits kept in place, moved to the bottom or hidden; habits not due today shown or hidden; week starts on Monday or Sunday; milestone celebrations; haptics (phones).
+- **Settings:** reminders, theme and language, finished habits (kept, moved to the bottom or hidden), grouping by time of day, breaks, app lock and your data up front; week start, the last-7-days strip, habits not due today, celebrations, haptics and erasing everything under More settings.
 - **Languages:** English and Romanian (Settings → Language; System follows the device). Strings go through `t()` / `tn()` in `src/i18n.ts`; Romanian lives in `src/i18n.ro.ts`, keyed by the English text.
 - **Home Screen widget (iOS and Android):** "Today" shows how many habits are done and what's left, and rolls over at midnight on iPhone. Needs a development or store build (`expo-widgets` is not in Expo Go); see `src/widgets/` and `src/useWidgetSync.ts`.
 - Plus: personal-best badges, backup export/import as .json files on every platform, browser tab titles per screen.

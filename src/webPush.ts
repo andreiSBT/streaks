@@ -26,7 +26,14 @@ const META_CACHE = 'streaks-meta';
 const META_URL = '/__streaks-meta';
 const LAST_SENT = 'streaks.push.last';
 
-export type PushMeta = { names: Record<string, string>; summary: { date: string; body: string } };
+export type PushMeta = {
+  names: Record<string, string>;
+  summary: { date: string; body: string };
+  /** The Done / +1 button label for each habit's own reminder. */
+  buttons: Record<string, string>;
+  /** Fixed reminder texts in the current language (the service worker has English built in). */
+  labels: { title: string; body: string; body2: string };
+};
 
 let registration: Promise<ServiceWorkerRegistration> | null = null;
 function register(): Promise<ServiceWorkerRegistration> {
@@ -90,11 +97,15 @@ export async function syncWebPush(rules: Rule[], quiet: string[], meta: PushMeta
   return true;
 }
 
-/** Calls back with a path when a reminder is clicked while a Streaks tab is open. */
-export function onPushNavigate(navigate: (url: string) => void): () => void {
+/**
+ * While a Streaks tab is open: calls `navigate` with a path when a reminder is
+ * clicked, and `done` when its Done button queued a habit to tick off.
+ */
+export function onPushNavigate(navigate: (url: string) => void, done: () => void): () => void {
   if (!webPushAvailable) return () => {};
   const listener = (event: MessageEvent) => {
     const data = event.data as { type?: string; url?: unknown };
+    if (data?.type === 'streaks:done') done();
     if (data?.type === 'streaks:navigate' && typeof data.url === 'string' && data.url.startsWith('/')) navigate(data.url);
   };
   navigator.serviceWorker.addEventListener('message', listener);

@@ -7,15 +7,28 @@
 // - Any other browser: timed in-app while Streaks is open.
 
 import { router } from 'expo-router';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { addDays, fromKey } from './dates';
 import { desktop } from './desktop';
+import type { DoneEntry } from './doneQueue';
+import { takeDone } from './doneStore';
 import { labelOf } from './habitOps';
-import { language } from './i18n';
-import { ensureNativePermission, onNotificationOpen, scheduleNative } from './notifications';
-import { messageFor, occurrences, quietDates, rulesFor, SUMMARY, type SummarySetting } from './reminderPlan';
+import { language, t } from './i18n';
+import { ensureNativePermission, onNotificationResponse, scheduleNative } from './notifications';
+import {
+  doneCategory,
+  doneLabels,
+  genericBody,
+  messageFor,
+  occurrences,
+  quietDates,
+  rulesFor,
+  summaryTitle,
+  SUMMARY,
+  type SummarySetting,
+} from './reminderPlan';
 import type { Habit } from './types';
 import { needsHomeScreen, onPushNavigate, syncWebPush, webPushAvailable } from './webPush';
 
@@ -97,7 +110,12 @@ function firedSet(): Set<string> {
  * `today` should change at midnight so the plan rolls forward. Pass null
  * for habits until saved data has loaded.
  */
-export function useReminders(habits: Habit[] | null, summary: SummarySetting, today: string) {
+export function useReminders(
+  habits: Habit[] | null,
+  summary: SummarySetting,
+  today: string,
+  applyDone: (entry: DoneEntry) => void,
+) {
   const [tick, setTick] = useState(0);
   const status = usePushStatus();
   // Reminder text is in the current language, so a language change re-plans them.
@@ -113,10 +131,14 @@ export function useReminders(habits: Habit[] | null, summary: SummarySetting, to
         return;
       }
       const names = Object.fromEntries(habits.map((h) => [h.id, labelOf(h)]));
+      const labels = doneLabels();
+      const buttons = Object.fromEntries(habits.map((h) => [h.id, labels[doneCategory(h)]]));
       const todaySummary = occurrences(habits, { ...summary, enabled: true }, today, 1).find((o) => o.key === SUMMARY);
       syncWebPush(rulesFor(habits, summary), quietDates(habits, summary, today, 14), {
         names,
         summary: { date: today, body: todaySummary ? messageFor(todaySummary).body : '' },
+        buttons,
+        labels: { title: summaryTitle(), body: t('Time to tick it off.'), body2: genericBody() },
       })
         .then((on) => setPushStatus(on ? 'on' : 'off'))
         .catch((error) => {
@@ -156,6 +178,25 @@ export function useReminders(habits: Habit[] | null, summary: SummarySetting, to
     return () => clearTimeout(timer);
   }, [inApp, habits, summary, today, tick]);
 
-  // Tapping a reminder opens the right screen.
-  useEffect(() => (reminderMode === 'push' ? onPushNavigate(open) : onNotificationOpen(open)), []);
+  // "Done" on a reminder: apply taps queued while Streaks was closed or in
+  // the background, once saved habits have loaded and whenever it comes back.
+  const loaded = habits !== null;
+  const drain = useEffectEvent(() => {
+    takeDone()
+      .then((entries) => entries.forEach(applyDone))
+      .catch(() => {});
+  });
+  useEffect(() => {
+    if (!loaded) return;
+    drain();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') drain();
+    });
+    // Tapping a reminder opens the right screen; Done applies at once.
+    const off = reminderMode === 'push' ? onPushNavigate(open, drain) : onNotificationResponse(open, drain);
+    return () => {
+      sub.remove();
+      off();
+    };
+  }, [loaded]);
 }

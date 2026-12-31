@@ -35,12 +35,12 @@ function ScreenLayout({ children }: { children: React.ReactElement }) {
 }
 
 function ThemedStack() {
-  const { loaded, habits, settings } = useStore();
+  const { loaded, habits, settings, markFromReminder } = useStore();
   const theme = useTheme();
 
   const today = useToday();
   // Waits for saved data, so a reminder isn't cancelled or re-planned from an empty list.
-  useReminders(loaded ? habits : null, settings.reminder, today);
+  useReminders(loaded ? habits : null, settings.reminder, today, (e) => markFromReminder(e.habitId, e.date));
   useWidgetSync(loaded ? habits : null, today, settings.language);
 
   useEffect(() => {

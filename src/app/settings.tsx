@@ -1,13 +1,14 @@
 import Constants from 'expo-constants';
 import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { lockAvailable, unlock } from '../appLock';
 import { pickBackupFile, shareBackup } from '../backup';
 import { useScreenHeader } from '../components/HomeButton';
+import { Icon } from '../components/Icon';
 import { Toggle } from '../components/Toggle';
 import { Button, Row, Section, Segmented, Stepper } from '../components/ui';
 import { addDays, shortDate } from '../dates';
@@ -53,7 +54,7 @@ const denied = () =>
     : t('Notifications are blocked for Streaks. Allow them in your browser or system settings, then try again.');
 
 function reminderFooter(pushStatus: string): string {
-  const what = t("Lists what's left each day, and stays quiet on days you've finished everything. For a reminder about one habit, open it and set one there.");
+  const what = t("Lists what's left each day, and stays quiet once you're done. Each habit can have its own reminder too, with a Done button.");
   switch (reminderMode) {
     case 'native':
       return what;
@@ -144,6 +145,7 @@ export default function SettingsScreen() {
   const [status, setStatus] = useState<Status>(null);
   const [pending, setPending] = useState<Habit[] | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const insets = useSafeAreaInsets();
 
   // Success messages clear themselves; errors stay until the next action.
@@ -204,6 +206,25 @@ export default function SettingsScreen() {
         </Animated.Text>
       )}
 
+      <Section title={t('Reminders')} theme={theme} footer={reminderFooter(pushStatus)}>
+        <Row label={t('Daily summary')} theme={theme} last={!reminder.enabled}>
+          <Toggle
+            value={reminder.enabled}
+            disabled={!remindersSupported}
+            onChange={(enabled) => updateReminder({ ...reminder, enabled })}
+            theme={theme}
+            label={t('Daily summary')}
+          />
+        </Row>
+        {reminder.enabled && (
+          <Row label={t('Time')} theme={theme} last>
+            <Button label="−" theme={theme} onPress={() => shiftTime(-15)} style={styles.stepper} />
+            <Text style={[styles.time, { color: theme.text }]}>{formatTime(reminder.hour, reminder.minute)}</Text>
+            <Button label="+" theme={theme} onPress={() => shiftTime(15)} style={styles.stepper} />
+          </Row>
+        )}
+      </Section>
+
       <Section title={t('Appearance')} theme={theme}>
         <Row label={t('Theme')} theme={theme}>
           <Segmented
@@ -216,7 +237,7 @@ export default function SettingsScreen() {
             theme={theme}
           />
         </Row>
-        <Row label={t('Language')} theme={theme}>
+        <Row label={t('Language')} theme={theme} last>
           <Segmented
             options={languages()}
             value={settings.language}
@@ -227,16 +248,9 @@ export default function SettingsScreen() {
             theme={theme}
           />
         </Row>
-        <Row label={t('Show the last 7 days')} theme={theme} last>
-          <Toggle value={settings.weekStrip} onChange={flip('weekStrip')} theme={theme} label={t('Show the last 7 days on each habit')} />
-        </Row>
       </Section>
 
-      <Section
-        title={t('Home screen')}
-        theme={theme}
-        footer={t("Not due today means a rest day, or a weekly habit that has already hit this week's target. Hidden habits are a tap away at the bottom of the list.")}
-      >
+      <Section title={t('Home screen')} theme={theme}>
         <Row label={t('Finished habits')} theme={theme}>
           <Segmented
             options={finishedOptions()}
@@ -248,9 +262,6 @@ export default function SettingsScreen() {
             theme={theme}
           />
         </Row>
-        <Row label={t('Show habits not due today')} theme={theme}>
-          <Toggle value={settings.showNotDue} onChange={flip('showNotDue')} theme={theme} label={t('Show habits not due today')} />
-        </Row>
         <Row label={t('Group by time of day')} theme={theme} last>
           <Toggle value={settings.groupByTime} onChange={flip('groupByTime')} theme={theme} label={t('Group by time of day')} />
         </Row>
@@ -258,12 +269,12 @@ export default function SettingsScreen() {
 
       {pausable.length > 0 && (
         <Section
-          title={t('Vacation mode')}
+          title={t('Take a break')}
           theme={theme}
           footer={
             onVacation
               ? t('Ending the break early clears the rest of it, so today counts again.')
-              : t('Pauses every habit at once. Paused days are skipped, so streaks are kept and reminders stay quiet. Habits to quit keep counting.')
+              : t('Pauses every habit at once, so streaks are kept and reminders stay quiet.')
           }
         >
           {onVacation ? (
@@ -310,58 +321,14 @@ export default function SettingsScreen() {
         </Section>
       )}
 
-      <Section title={t('Calendar')} theme={theme} footer={t('Used for weekly habits, calendars and charts.')}>
-        <Row label={t('Week starts on')} theme={theme} last>
-          <Segmented
-            options={weekStarts()}
-            value={settings.weekStart === 1 ? 'mon' : 'sun'}
-            onChange={(v) => {
-              tap();
-              setSettings({ weekStart: v === 'mon' ? 1 : 0 });
-            }}
-            theme={theme}
-          />
-        </Row>
-      </Section>
-
-      <Section title={t('Feedback')} theme={theme}>
-        <Row label={t('Milestone celebrations')} theme={theme} last={!hapticsSupported}>
-          <Toggle value={settings.celebrations} onChange={flip('celebrations')} theme={theme} label={t('Milestone celebrations')} />
-        </Row>
-        {hapticsSupported && (
-          <Row label={t('Haptics')} theme={theme} last>
-            <Toggle value={settings.haptics} onChange={flip('haptics')} theme={theme} label={t('Haptics')} />
-          </Row>
-        )}
-      </Section>
-
-      <Section title={t('Reminders')} theme={theme} footer={reminderFooter(pushStatus)}>
-        <Row label={t('Daily summary')} theme={theme} last={!reminder.enabled}>
-          <Toggle
-            value={reminder.enabled}
-            disabled={!remindersSupported}
-            onChange={(enabled) => updateReminder({ ...reminder, enabled })}
-            theme={theme}
-            label={t('Daily summary')}
-          />
-        </Row>
-        {reminder.enabled && (
-          <Row label={t('Time')} theme={theme} last>
-            <Button label="−" theme={theme} onPress={() => shiftTime(-15)} style={styles.stepper} />
-            <Text style={[styles.time, { color: theme.text }]}>{formatTime(reminder.hour, reminder.minute)}</Text>
-            <Button label="+" theme={theme} onPress={() => shiftTime(15)} style={styles.stepper} />
-          </Row>
-        )}
-      </Section>
-
       {desktop && <OpenAtLogin theme={theme} />}
 
       <AppLockSection theme={theme} />
 
       <Section
-        title={t('Backup')}
+        title={t('Your data')}
         theme={theme}
-        footer={t('Export saves a .json file you can keep anywhere. Import replaces your current habits with the ones in a backup file. To copy everything straight to a new phone or computer, use Move to another device.')}
+        footer={t('Export saves a backup file. Import replaces your habits with the ones in a backup.')}
       >
         <View style={styles.padded}>
           <Button label={t('Move to another device')} icon="swap" theme={theme} onPress={() => router.push('/transfer')} />
@@ -403,7 +370,40 @@ export default function SettingsScreen() {
         </View>
       </Section>
 
-      <Section title={t('Danger zone')} theme={theme}>
+      {showMore ? (
+        <Animated.View entering={enter} style={styles.more}>
+          <Section
+            title={t('More')}
+            theme={theme}
+            footer={t("Not due today means a rest day, or a weekly habit that has already hit this week's target.")}
+          >
+            <Row label={t('Week starts on')} theme={theme}>
+              <Segmented
+                options={weekStarts()}
+                value={settings.weekStart === 1 ? 'mon' : 'sun'}
+                onChange={(v) => {
+                  tap();
+                  setSettings({ weekStart: v === 'mon' ? 1 : 0 });
+                }}
+                theme={theme}
+              />
+            </Row>
+            <Row label={t('Show the last 7 days')} theme={theme}>
+              <Toggle value={settings.weekStrip} onChange={flip('weekStrip')} theme={theme} label={t('Show the last 7 days on each habit')} />
+            </Row>
+            <Row label={t('Show habits not due today')} theme={theme}>
+              <Toggle value={settings.showNotDue} onChange={flip('showNotDue')} theme={theme} label={t('Show habits not due today')} />
+            </Row>
+            <Row label={t('Celebrations')} theme={theme} last={!hapticsSupported}>
+              <Toggle value={settings.celebrations} onChange={flip('celebrations')} theme={theme} label={t('Celebrations')} />
+            </Row>
+            {hapticsSupported && (
+              <Row label={t('Haptics')} theme={theme} last>
+                <Toggle value={settings.haptics} onChange={flip('haptics')} theme={theme} label={t('Haptics')} />
+              </Row>
+            )}
+          </Section>
+          <Section title={t('Danger zone')} theme={theme}>
         <View style={styles.padded}>
           {confirmReset ? (
             <Animated.View entering={enter} exiting={exit} style={styles.confirm}>
@@ -431,7 +431,14 @@ export default function SettingsScreen() {
             </Animated.View>
           )}
         </View>
-      </Section>
+          </Section>
+        </Animated.View>
+      ) : (
+        <Pressable onPress={() => setShowMore(true)} accessibilityRole="button" hitSlop={6} style={styles.moreLink}>
+          <Text style={[styles.moreText, { color: theme.muted }]}>{t('More settings')}</Text>
+          <Icon name="chevron-right" size={15} color={theme.muted} />
+        </Pressable>
+      )}
 
       <Text style={[styles.about, { color: theme.muted }]}>
         Streaks {Constants.expoConfig?.version ?? ''} · {t('Your data stays on this device.')}
@@ -451,4 +458,7 @@ const styles = StyleSheet.create({
   confirm: { gap: 10 },
   confirmText: { fontSize: 15, lineHeight: 21 },
   about: { textAlign: 'center', fontSize: 13 },
+  more: { gap: 24 },
+  moreLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 4 },
+  moreText: { fontSize: 15, fontWeight: '600' },
 });

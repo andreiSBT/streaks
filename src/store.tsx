@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 
 import { addDays, setWeekStart } from './dates';
-import { cycleDay, decrement, endPause, increment, normalizeHabit, setNote, startPause, toggleDone, toggleSkip, toggleSlip } from './habitOps';
+import { cycleDay, decrement, endPause, increment, markFromReminder, normalizeHabit, setNote, startPause, toggleDone, toggleSkip, toggleSlip } from './habitOps';
 import { setHapticsEnabled } from './haptics';
 import { resolveLanguage, setLanguage, t } from './i18n';
 import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from './settings';
@@ -127,6 +127,10 @@ function useStoreState() {
       /** Plain done ⇄ not done for a day. */
       toggle(id: string, day: string) {
         update(id, (h) => (h.kind === 'quit' ? toggleSlip(h, day) : toggleDone(h, day)));
+      },
+      /** "Done" on a reminder: +1 toward the goal, never undoing a finished day. */
+      markFromReminder(id: string, day: string) {
+        update(id, (h) => markFromReminder(h, day));
       },
       /** +1 (or `by`) toward the day's goal (a plain tick when the goal is 1). */
       increment(id: string, day: string, by = 1) {

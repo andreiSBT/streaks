@@ -4,8 +4,10 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { doneEntryOf, DONE_ACTION } from './reminderAction';
 import { fromKey } from './dates';
-import { horizonDays, messageFor, occurrences, rulesFor, type SummarySetting } from './reminderPlan';
+import { addDone } from './doneStore';
+import { doneCategory, doneLabels, horizonDays, messageFor, occurrences, rulesFor, type DoneCategory, type SummarySetting } from './reminderPlan';
 import type { Habit } from './types';
 import { t } from './i18n';
 
@@ -36,6 +38,23 @@ export async function ensureNativePermission(): Promise<boolean> {
   return asked.granted;
 }
 
+// The "Done" / "+1" buttons on a habit's own reminder. Registered again when
+// the label's language changes. The button works without opening the app.
+let registeredLabels = '';
+async function registerCategories(): Promise<void> {
+  const labels = doneLabels();
+  const key = JSON.stringify(labels);
+  if (key === registeredLabels) return;
+  await Promise.all(
+    (Object.keys(labels) as DoneCategory[]).map((id) =>
+      Notifications.setNotificationCategoryAsync(id, [
+        { identifier: DONE_ACTION, buttonTitle: labels[id], options: { opensAppToForeground: false } },
+      ]),
+    ),
+  );
+  registeredLabels = key;
+}
+
 function at(date: string, hour: number, minute: number): Date {
   const d = fromKey(date);
   d.setHours(hour, minute, 0, 0);
@@ -57,31 +76,51 @@ export async function scheduleNative(habits: Habit[], summary: SummarySetting, t
   await cancelReminders();
   const rules = rulesFor(habits, summary);
   if (rules.length === 0 || !(await Notifications.getPermissionsAsync()).granted) return;
+  await registerCategories().catch(() => {});
+  const byId = new Map(habits.map((h) => [h.id, h]));
   const now = Date.now();
   for (const o of occurrences(habits, summary, today, horizonDays(rules.length))) {
     const date = at(o.date, o.hour, o.minute);
     if (date.getTime() <= now) continue;
     const { title, body, url } = messageFor(o);
+    const habit = o.habitId ? byId.get(o.habitId) : undefined;
     await Notifications.scheduleNotificationAsync({
-      content: { title, body, data: { url } },
+      content: habit
+        ? { title, body, data: { url, habitId: habit.id, date: o.date }, categoryIdentifier: doneCategory(habit) }
+        : { title, body, data: { url } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL },
     });
   }
 }
 
-/** Calls `open` with the screen a tapped notification points to (including the one that launched the app). */
-export function onNotificationOpen(open: (url: string) => void): () => void {
-  let handled: string | null = null;
-  const go = (response: Notifications.NotificationResponse | null) => {
+/**
+ * Handles taps on notifications, including the one that launched the app:
+ * the notification itself opens its screen; "Done" queues the habit to be
+ * ticked off (see doneStore) and calls `done` so the app applies it now.
+ */
+export function onNotificationResponse(open: (url: string) => void, done: () => void): () => void {
+  const seen = new Set<string>();
+  const handle = async (response: Notifications.NotificationResponse | null) => {
     if (!response) return;
     const { identifier, content } = response.notification.request;
+    if (seen.has(identifier + response.actionIdentifier)) return;
+    seen.add(identifier + response.actionIdentifier);
+    // Handled now, so a later launch doesn't act on it again.
+    Notifications.clearLastNotificationResponseAsync().catch(() => {});
+    const entry = doneEntryOf(response);
+    if (entry) {
+      await addDone(entry);
+      Notifications.dismissNotificationAsync(identifier).catch(() => {});
+      done();
+      return;
+    }
     const url = content.data?.url;
-    if (typeof url !== 'string' || handled === identifier) return;
-    handled = identifier;
-    open(url);
+    if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER && typeof url === 'string') open(url);
   };
-  Notifications.getLastNotificationResponseAsync().then(go).catch(() => {});
-  const sub = Notifications.addNotificationResponseReceivedListener(go);
+  Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
+  const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+    handle(r).catch(() => {});
+  });
   return () => sub.remove();
 }
 

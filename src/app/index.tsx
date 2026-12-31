@@ -10,11 +10,11 @@ import { HabitCard } from '../components/HabitCard';
 import { Icon, type IconName } from '../components/Icon';
 import type { PressState } from '../components/ui';
 import { fromKey, lastDays, shortDate } from '../dates';
-import { tap } from '../haptics';
+import { success, tap } from '../haptics';
 import { pausedOn } from '../habitOps';
 import { arrangeHome, groupByTime, type Group } from '../homeList';
 import { locale, t, tn } from '../i18n';
-import { enter, exit, layout } from '../motion';
+import { enter, exit, layout, popIn } from '../motion';
 import { todayOf } from '../schedule';
 import { COLORS, useStore, type Habit, type NewHabit } from '../store';
 import { useLayout, useTheme, withAlpha, type Theme } from '../theme';
@@ -27,20 +27,45 @@ function greeting(hour: number) {
   return t('Good evening');
 }
 
-function Progress({ done, total, theme }: { done: number; total: number; theme: Theme }) {
+function Progress({ done, total, celebrate, theme }: { done: number; total: number; celebrate: boolean; theme: Theme }) {
   const [value] = useState(() => new Animated.Value(total ? done / total : 0));
   useEffect(() => {
     Animated.spring(value, { toValue: total ? done / total : 0, useNativeDriver: false, speed: 14, bounciness: 4 }).start();
   }, [done, total, value]);
 
   const allDone = total > 0 && done === total;
+  // A short moment when the last habit of the day is ticked off here (not
+  // when Streaks opens with everything already done).
+  const [wasDone, setWasDone] = useState(allDone);
+  const [cheer, setCheer] = useState(false);
+  if (wasDone !== allDone) {
+    setWasDone(allDone);
+    setCheer(allDone && celebrate);
+  }
+  useEffect(() => {
+    if (!cheer) return;
+    success();
+    const timer = setTimeout(() => setCheer(false), 3200);
+    return () => clearTimeout(timer);
+  }, [cheer]);
+
   return (
     <View style={styles.progress}>
       <View style={styles.progressLabels}>
-        <Text style={[styles.progressText, { color: theme.text }]}>
-          {total === 0 ? t('Nothing due today') : allDone ? t('All done today') : t('{done} of {total} done today', { done, total })}
-        </Text>
-        {allDone && <Icon name="flame" size={16} color={theme.accent} filled />}
+        {cheer ? (
+          <Reanimated.Text key="cheer" entering={popIn} exiting={exit} style={[styles.progressText, { color: theme.accent }]} accessibilityLiveRegion="polite">
+            {t("That's everything for today!")}
+          </Reanimated.Text>
+        ) : (
+          <Reanimated.Text key="count" entering={enter} style={[styles.progressText, { color: theme.text }]}>
+            {total === 0 ? t('Nothing due today') : allDone ? t('All done today') : t('{done} of {total} done today', { done, total })}
+          </Reanimated.Text>
+        )}
+        {allDone && (
+          <Reanimated.View key={cheer ? 'big' : 'small'} entering={cheer ? popIn : undefined}>
+            <Icon name="flame" size={cheer ? 20 : 16} color={theme.accent} filled />
+          </Reanimated.View>
+        )}
       </View>
       <View style={[styles.progressTrack, { backgroundColor: theme.empty }]}>
         <Animated.View
@@ -200,7 +225,7 @@ export default function Home() {
 
         {active.length > 0 && !onVacation && (
           <Reanimated.View entering={enter} exiting={exit} layout={layout}>
-            <Progress done={doneToday} total={due} theme={theme} />
+            <Progress done={doneToday} total={due} celebrate={settings.celebrations} theme={theme} />
           </Reanimated.View>
         )}
 

@@ -11,7 +11,7 @@ export async function ensureNativePermission(): Promise<boolean> {
 
 export async function scheduleNative(_habits: Habit[], _summary: SummarySetting, _today: string): Promise<void> {}
 
-export function onNotificationOpen(_open: (url: string) => void): () => void {
+export function onNotificationResponse(_open: (url: string) => void, _done: () => void): () => void {
   return () => {};
 }
 
