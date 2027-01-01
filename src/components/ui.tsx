@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { t } from '../i18n';
@@ -87,6 +87,7 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   theme: Theme;
 }) {
+  const narrow = useWindowDimensions().width < 360;
   const [frames, setFrames] = useState<Partial<Record<T, { x: number; width: number }>>>({});
   const frame = frames[value];
   const x = useSharedValue(0);
@@ -125,9 +126,17 @@ export function Segmented<T extends string>({
             accessibilityRole="radio"
             aria-checked={active}
             // Until measured, the selected segment draws its own background.
-            style={[styles.segment, active && !frame && { backgroundColor: theme.card }]}
+            style={[styles.segment, narrow && styles.segmentNarrow, active && !frame && { backgroundColor: theme.card }]}
           >
-            <Text style={[styles.segmentText, { color: active ? theme.text : theme.muted }]}>{o.label}</Text>
+            <Text
+              style={[styles.segmentText, narrow && styles.segmentTextNarrow, { color: active ? theme.text : theme.muted }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={1.4}
+            >
+              {o.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -188,14 +197,28 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, paddingHorizontal: 4 },
   sectionBody: { borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
   footer: { fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12, gap: 12, minHeight: 52 },
-  rowLabel: { fontSize: 16, flexShrink: 1 },
-  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Wraps on narrow screens: the label takes no room of its own (basis 0),
+  // so a switch or stepper stays beside it, while wide controls (choices,
+  // buttons) drop to a line of their own instead of running off the edge.
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    columnGap: 12,
+    rowGap: 10,
+    minHeight: 52,
+  },
+  rowLabel: { fontSize: 16, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 64 },
+  rowRight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexShrink: 1, marginLeft: 'auto' },
   button: {
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 10,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -203,8 +226,18 @@ const styles = StyleSheet.create({
   },
   pressed: { transform: [{ scale: 0.98 }] },
   buttonText: { fontSize: 15, fontWeight: '600' },
-  segmented: { flexDirection: 'row', borderRadius: 10, padding: 3 },
-  segment: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
+  segmented: { flexDirection: 'row', borderRadius: 10, padding: 3, flexShrink: 1, maxWidth: '100%' },
+  segment: {
+    paddingHorizontal: 12,
+    minHeight: 34,
+    borderRadius: 8,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentNarrow: { paddingHorizontal: 5 },
   thumb: {
     position: 'absolute',
     top: 3,
@@ -218,7 +251,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   segmentText: { fontSize: 14, fontWeight: '600' },
+  segmentTextNarrow: { fontSize: 12.5 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stepButton: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  stepButton: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 72, textAlign: 'center', fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

@@ -32,7 +32,7 @@ export type PushMeta = {
   /** The Done / +1 button label for each habit's own reminder. */
   buttons: Record<string, string>;
   /** Fixed reminder texts in the current language (the service worker has English built in). */
-  labels: { title: string; body: string; body2: string };
+  labels: { title: string; body: string; body2: string; testTitle: string; testBody: string };
 };
 
 let registration: Promise<ServiceWorkerRegistration> | null = null;
@@ -110,4 +110,33 @@ export function onPushNavigate(navigate: (url: string) => void, done: () => void
   };
   navigator.serviceWorker.addEventListener('message', listener);
   return () => navigator.serviceWorker.removeEventListener('message', listener);
+}
+
+/**
+ * Sends this browser a test notification through the push server, the same
+ * way reminders travel. Subscribes first if needed. Throws with the server's
+ * message if it can't be sent.
+ */
+export async function sendTestPush(): Promise<void> {
+  const reg = await register();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    const { publicKey } = (await (await api('GET')).json()) as { publicKey: string };
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+  }
+  const res = await fetch('/api/push', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription: sub.toJSON() }),
+  });
+  if (!res.ok) {
+    const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(error ?? `Reminder server returned ${res.status}`);
+  }
+}
+
+/** Shows a notification through the service worker right away (no server). */
+export async function showLocal(title: string, body: string): Promise<void> {
+  const reg = await register();
+  await reg.showNotification(title, { body, icon: '/icon-192.png', badge: '/badge-96.png', tag: 'streaks-test' });
 }

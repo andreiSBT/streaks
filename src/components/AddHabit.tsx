@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { BackHandler, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { stepGoal, GOAL_MAX, UNIT_MAX, TIMER_MAX } from '../habitOps';
@@ -108,6 +108,17 @@ export function AddHabit({ theme, nextColor, onAdd, open, onOpenChange }: Props)
     setTime('any');
     setTimer(0);
   };
+
+  // Android's back gesture closes the open form before leaving the screen.
+  const onBack = useEffectEvent(() => {
+    close();
+    return true;
+  });
+  useEffect(() => {
+    if (!open || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
+    return () => sub.remove();
+  }, [open]);
 
   const submit = () => {
     if (!canAdd) return;

@@ -33,7 +33,10 @@ self.addEventListener('push', (event) => {
       let body = "Take a moment to tick off today's habits.";
       let url = '/';
       let actions = [];
-      if (data.habitId) {
+      if (data.test) {
+        title = (meta.labels && meta.labels.testTitle) || 'Notifications are working';
+        body = (meta.labels && meta.labels.testBody) || "You'll get your Streaks reminders here.";
+      } else if (data.habitId) {
         title = (meta.names && meta.names[data.habitId]) || 'Habit reminder';
         body = (meta.labels && meta.labels.body) || 'Time to tick it off.';
         url = `/habit/${data.habitId}`;

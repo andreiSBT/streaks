@@ -41,3 +41,9 @@ export async function allKeys(): Promise<string[]> {
 export async function getMany(keys: string[]): Promise<(PushRecord | null)[]> {
   return keys.length ? redis().mget<(PushRecord | null)[]>(...keys) : [];
 }
+
+/** Counts a call in a fixed window; returns how many so far (for rate limits). */
+export async function countHit(key: string, seconds: number): Promise<number> {
+  const [n] = await redis().pipeline().incr(key).expire(key, seconds, 'NX').exec<[number, number]>();
+  return n;
+}

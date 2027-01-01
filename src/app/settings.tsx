@@ -19,9 +19,9 @@ import { hapticsSupported, tap } from '../haptics';
 import { desktop } from '../desktop';
 import { enter, exit, layout } from '../motion';
 import { formatTime } from '../reminderPlan';
-import { ensurePermission, needsHomeScreen, reminderMode, remindersSupported, usePushStatus } from '../reminders';
+import { ensurePermission, needsHomeScreen, reminderMode, remindersSupported, sendTestNotification, usePushStatus, type TestResult } from '../reminders';
 import { parseBackup, useStore, type FinishedSetting, type Habit, type Settings, type ThemeSetting } from '../store';
-import { useTheme } from '../theme';
+import { useTheme, withAlpha } from '../theme';
 
 // Built when rendered, so the labels follow the language setting.
 const themes = (): { value: ThemeSetting; label: string }[] => [
@@ -66,11 +66,70 @@ function reminderFooter(pushStatus: string): string {
         : `${what} ${t('Arrives even when Streaks is closed.')}`;
     case 'while-open':
       return needsHomeScreen
-        ? `${what} ${t("On iPhone and iPad, add Streaks to your Home Screen (Share, then Add to Home Screen) to get reminders while it's closed. Until then they only arrive while it's open.")}`
+        ? what
         : `${what} ${t('This browser only shows reminders while Streaks is open.')}`;
     default:
       return t("This browser can't show notifications. Reminders work in the iOS, Android and desktop apps, and in most browsers.");
   }
+}
+
+/** iPhone/iPad Safari: reminders need Streaks on the Home Screen first. */
+function HomeScreenSteps({ theme }: { theme: ReturnType<typeof useTheme> }) {
+  const steps = [
+    t('Tap the Share button in Safari.'),
+    t('Choose Add to Home Screen.'),
+    t('Open Streaks from your Home Screen and turn reminders on here.'),
+  ];
+  return (
+    <View style={[styles.steps, { borderBottomColor: theme.border, backgroundColor: withAlpha(theme.accent, 0.08) }]}>
+      <Text style={[styles.stepsTitle, { color: theme.text }]}>{t('To get reminders on this iPhone or iPad')}</Text>
+      {steps.map((step, i) => (
+        <View key={step} style={styles.step}>
+          <View style={[styles.stepNumber, { backgroundColor: theme.accent }]}>
+            <Text style={styles.stepNumberText}>{i + 1}</Text>
+          </View>
+          <Text style={[styles.stepText, { color: theme.text }]}>{step}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const testMessages = (): Record<TestResult, { tone: 'ok' | 'error'; text: string }> => ({
+  sent: { tone: 'ok', text: t("Sent. It should arrive in a few seconds. If it doesn't, check that notifications for Streaks are allowed and Do Not Disturb or Focus is off.") },
+  local: { tone: 'ok', text: t('Shown, but this browser only gets reminders while Streaks is open.') },
+  denied: { tone: 'error', text: '' },
+  'home-screen': { tone: 'error', text: t('Add Streaks to your Home Screen first (steps above), then try again from there.') },
+  unsupported: { tone: 'error', text: t("This browser can't show notifications. Reminders work in the iOS, Android and desktop apps, and in most browsers.") },
+});
+
+/** Sends a notification now, so it's easy to check reminders will reach this device. */
+function TestNotification({ theme }: { theme: ReturnType<typeof useTheme> }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  return (
+    <View style={styles.padded}>
+      <Button
+        label={busy ? t('Sending…') : t('Send a test notification')}
+        icon="bell"
+        theme={theme}
+        disabled={busy}
+        onPress={async () => {
+          tap();
+          setBusy(true);
+          const outcome = await sendTestNotification().catch(() => 'unsupported' as const);
+          const message = testMessages()[outcome];
+          setResult(outcome === 'denied' ? { tone: 'error', text: denied() } : message);
+          setBusy(false);
+        }}
+      />
+      {result && (
+        <Animated.Text entering={enter} exiting={exit} style={[styles.testResult, { color: result.tone === 'error' ? theme.danger : theme.muted }]} accessibilityLiveRegion="polite">
+          {result.text}
+        </Animated.Text>
+      )}
+    </View>
+  );
 }
 
 /** Desktop only: whether Streaks starts at login, so reminders work after a restart. */
@@ -207,7 +266,8 @@ export default function SettingsScreen() {
       )}
 
       <Section title={t('Reminders')} theme={theme} footer={reminderFooter(pushStatus)}>
-        <Row label={t('Daily summary')} theme={theme} last={!reminder.enabled}>
+        {needsHomeScreen && <HomeScreenSteps theme={theme} />}
+        <Row label={t('Daily summary')} theme={theme}>
           <Toggle
             value={reminder.enabled}
             disabled={!remindersSupported}
@@ -217,12 +277,13 @@ export default function SettingsScreen() {
           />
         </Row>
         {reminder.enabled && (
-          <Row label={t('Time')} theme={theme} last>
+          <Row label={t('Time')} theme={theme}>
             <Button label="−" theme={theme} onPress={() => shiftTime(-15)} style={styles.stepper} />
             <Text style={[styles.time, { color: theme.text }]}>{formatTime(reminder.hour, reminder.minute)}</Text>
             <Button label="+" theme={theme} onPress={() => shiftTime(15)} style={styles.stepper} />
           </Row>
         )}
+        <TestNotification theme={theme} />
       </Section>
 
       <Section title={t('Appearance')} theme={theme}>
@@ -459,6 +520,13 @@ const styles = StyleSheet.create({
   confirmText: { fontSize: 15, lineHeight: 21 },
   about: { textAlign: 'center', fontSize: 13 },
   more: { gap: 24 },
+  steps: { padding: 14, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  stepsTitle: { fontSize: 15, fontWeight: '700' },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stepNumber: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  stepNumberText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  stepText: { fontSize: 15, lineHeight: 20, flexShrink: 1 },
+  testResult: { fontSize: 14, lineHeight: 19 },
   moreLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 4 },
   moreText: { fontSize: 15, fontWeight: '600' },
 });

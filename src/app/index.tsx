@@ -1,6 +1,6 @@
-import { Link } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Link, router } from 'expo-router';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -14,6 +14,8 @@ import { success, tap } from '../haptics';
 import { pausedOn } from '../habitOps';
 import { arrangeHome, groupByTime, type Group } from '../homeList';
 import { locale, t, tn } from '../i18n';
+import { formatTime } from '../reminderPlan';
+import { ensurePermission, needsHomeScreen, remindersSupported } from '../reminders';
 import { enter, exit, layout, popIn } from '../motion';
 import { todayOf } from '../schedule';
 import { COLORS, useStore, type Habit, type NewHabit } from '../store';
@@ -114,20 +116,36 @@ function Welcome({ theme, onPick }: { theme: Theme; onPick: (habit: NewHabit) =>
   );
 }
 
+type SlotProps = Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle> };
+
+/**
+ * A Pressable for use inside `<Link asChild>`. Link hands its own props
+ * (href, onPress, style) to the child and can't merge a style function, so
+ * the pressed and hover styles are applied here instead.
+ */
+function LinkPressable({ style, pressedStyle, children, ...rest }: SlotProps & { pressedStyle: (s: PressState) => StyleProp<ViewStyle>; children: ReactNode }) {
+  return (
+    <Pressable {...rest} style={(state: PressState) => [style, pressedStyle(state)]}>
+      {children}
+    </Pressable>
+  );
+}
+
 function HeaderButton({ href, icon, label, theme }: { href: '/settings' | '/insights'; icon: IconName; label: string; theme: Theme }) {
   return (
     <Link href={href} asChild>
-      <Pressable
+      <LinkPressable
         accessibilityRole="link"
         accessibilityLabel={label}
-        hitSlop={8}
-        style={({ pressed, hovered }: PressState) => [
+        hitSlop={4}
+        pressedStyle={({ pressed, hovered }) => [
           styles.iconButton,
           { backgroundColor: theme.card, borderColor: hovered ? theme.muted : theme.border, opacity: pressed ? 0.7 : 1 },
+          pressed && { transform: [{ scale: 0.94 }] },
         ]}
       >
         <Icon name={icon} size={19} color={theme.text} />
-      </Pressable>
+      </LinkPressable>
     </Link>
   );
 }
@@ -135,11 +153,63 @@ function HeaderButton({ href, icon, label, theme }: { href: '/settings' | '/insi
 function FooterLink({ href, icon, label, theme }: { href: '/reorder' | '/archived'; icon: IconName; label: string; theme: Theme }) {
   return (
     <Link href={href} asChild>
-      <Pressable accessibilityRole="link" hitSlop={6} style={({ hovered }: PressState) => [styles.footerLink, { opacity: hovered ? 0.7 : 1 }]}>
+      <LinkPressable accessibilityRole="link" pressedStyle={({ pressed, hovered }) => [styles.footerLink, { opacity: pressed || hovered ? 0.7 : 1 }]}>
         <Icon name={icon} size={16} color={theme.muted} />
         <Text style={[styles.footerText, { color: theme.muted }]}>{label}</Text>
-      </Pressable>
+      </LinkPressable>
     </Link>
+  );
+}
+
+/** Once you have habits but no reminders: a one-time offer to turn on the daily summary. */
+function ReminderTip({ theme }: { theme: Theme }) {
+  const { settings, setSettings } = useStore();
+  const [blocked, setBlocked] = useState(false);
+  const turnOn = async () => {
+    tap();
+    // iPhone Safari needs Streaks on the Home Screen first; Settings shows how.
+    if (needsHomeScreen) {
+      setSettings({ reminderTipDone: true });
+      router.push('/settings');
+      return;
+    }
+    if (!(await ensurePermission())) {
+      setBlocked(true);
+      return;
+    }
+    setSettings({ reminder: { ...settings.reminder, enabled: true }, reminderTipDone: true });
+  };
+  return (
+    <View style={[styles.tipCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+      <View style={[styles.tipIcon, { backgroundColor: withAlpha(theme.accent, 0.12) }]}>
+        <Icon name="bell" size={18} color={theme.accent} />
+      </View>
+      <View style={styles.tipBody}>
+        <Text style={[styles.tipTitle, { color: theme.text }]}>{t('Want a nudge?')}</Text>
+        <Text style={[styles.tipText, { color: theme.muted }]}>
+          {blocked
+            ? t('Notifications are blocked for Streaks. Allow them in your device or browser settings.')
+            : t('Get a reminder at {time} with whatever is left. It stays quiet on days you finish.', {
+                time: formatTime(settings.reminder.hour, settings.reminder.minute),
+              })}
+        </Text>
+        <View style={styles.tipButtons}>
+          <Pressable onPress={turnOn} accessibilityRole="button" style={({ pressed }) => [styles.tipPrimary, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}>
+            <Text style={styles.tipPrimaryText}>{t('Turn on')}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              tap();
+              setSettings({ reminderTipDone: true });
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.tipSecondary, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text style={[styles.tipSecondaryText, { color: theme.muted }]}>{t('Not now')}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -159,6 +229,8 @@ export default function Home() {
   const dateLabel = fromKey(today).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
 
   const { shown, hidden } = arrangeHome(active, today, settings);
+  const showReminderTip =
+    remindersSupported && !settings.reminderTipDone && !settings.reminder.enabled && !active.some((h) => h.reminder);
   const list = revealed ? [...shown, ...hidden] : shown;
   const groups: Group[] = settings.groupByTime ? groupByTime(list) : [{ key: 'anytime', habits: list }];
 
@@ -187,7 +259,7 @@ export default function Home() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={[styles.content, { maxWidth }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { maxWidth }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={[styles.date, { color: theme.muted }]} numberOfLines={1}>
@@ -220,6 +292,12 @@ export default function Home() {
             >
               <Text style={[styles.footerText, { color: theme.accent }]}>{t('End break')}</Text>
             </Pressable>
+          </Reanimated.View>
+        )}
+
+        {active.length > 0 && !onVacation && showReminderTip && (
+          <Reanimated.View entering={enter} exiting={exit} layout={layout}>
+            <ReminderTip theme={theme} />
           </Reanimated.View>
         )}
 
@@ -331,7 +409,7 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, gap: 2 },
   date: { fontSize: 14, fontWeight: '500' },
   title: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
-  iconButton: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: 44, height: 44, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   progress: { gap: 8 },
   progressLabels: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   progressText: { fontSize: 15, fontWeight: '600' },
@@ -352,10 +430,20 @@ const styles = StyleSheet.create({
   group: { gap: 10 },
   groupTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, paddingHorizontal: 4 },
   footer: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
-  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
+  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 8 },
   footerText: { fontSize: 14, fontWeight: '600' },
   tip: { fontSize: 12, textAlign: 'center' },
   reveal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 },
+  tipCard: { flexDirection: 'row', gap: 12, borderWidth: 1, borderRadius: 18, padding: 16 },
+  tipIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  tipBody: { flex: 1, gap: 4 },
+  tipTitle: { fontSize: 16, fontWeight: '700' },
+  tipText: { fontSize: 14, lineHeight: 19 },
+  tipButtons: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  tipPrimary: { borderRadius: 10, paddingHorizontal: 16, minHeight: 40, justifyContent: 'center' },
+  tipPrimaryText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  tipSecondary: { paddingHorizontal: 12, minHeight: 40, justifyContent: 'center' },
+  tipSecondaryText: { fontSize: 15, fontWeight: '600' },
   allClear: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 18, padding: 16 },
   allClearText: { fontSize: 15, fontWeight: '600', flex: 1 },
 });

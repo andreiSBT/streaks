@@ -45,7 +45,7 @@ export function validTimeZone(tz: unknown): tz is string {
   }
 }
 
-function parseSubscription(value: unknown): Subscription | null {
+export function parseSubscription(value: unknown): Subscription | null {
   const s = value as Subscription;
   if (!s || typeof s.endpoint !== 'string' || s.endpoint.length > 1000 || !s.endpoint.startsWith('https://')) return null;
   const keys = s.keys;

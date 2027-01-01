@@ -119,7 +119,7 @@ export default function HabitScreen() {
   const quick = t.goal >= 50 ? 10 : 5;
 
   return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
       <Stack.Screen options={header} />
 
       {habit.archived && (

@@ -391,6 +391,22 @@ export const RO: Record<string, string> = {
   'More settings': 'Mai multe setări',
   'Celebrations': 'Sărbătoriri',
   'That\'s everything for today!': 'Asta a fost tot pentru azi!',
+  'Notifications are working': 'Notificările funcționează',
+  'You\'ll get your Streaks reminders here.': 'Aici vei primi mementourile Streaks.',
+  'To get reminders on this iPhone or iPad': 'Ca să primești mementouri pe acest iPhone sau iPad',
+  'Tap the Share button in Safari.': 'Atinge butonul Partajează din Safari.',
+  'Choose Add to Home Screen.': 'Alege Adaugă pe ecranul principal.',
+  'Open Streaks from your Home Screen and turn reminders on here.': 'Deschide Streaks de pe ecranul principal și pornește mementourile de aici.',
+  'Sent. It should arrive in a few seconds. If it doesn\'t, check that notifications for Streaks are allowed and Do Not Disturb or Focus is off.': 'Trimisă. Ar trebui să ajungă în câteva secunde. Dacă nu ajunge, verifică dacă notificările pentru Streaks sunt permise și dacă modul Nu deranja sau Concentrare este oprit.',
+  'Shown, but this browser only gets reminders while Streaks is open.': 'Afișată, dar acest browser primește mementouri doar cât timp Streaks e deschis.',
+  'Add Streaks to your Home Screen first (steps above), then try again from there.': 'Adaugă mai întâi Streaks pe ecranul principal (pașii de mai sus), apoi încearcă din nou de acolo.',
+  'Sending…': 'Se trimite…',
+  'Send a test notification': 'Trimite o notificare de test',
+  'Want a nudge?': 'Vrei un imbold?',
+  'Notifications are blocked for Streaks. Allow them in your device or browser settings.': 'Notificările sunt blocate pentru Streaks. Permite-le din setările dispozitivului sau ale browserului.',
+  'Get a reminder at {time} with whatever is left. It stays quiet on days you finish.': 'Primește la {time} un memento cu ce a mai rămas. Tace în zilele în care termini tot.',
+  'Turn on': 'Pornește',
+  'Not now': 'Nu acum',
 };
 
 /** Plural forms [one, few, other], keyed by the English plural. The `one` form may leave out {n} ("O dată pe săptămână"). */

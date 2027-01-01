@@ -20,3 +20,5 @@ export async function scheduleTimerAlert(_date: Date, _title: string, _body: str
 }
 
 export async function cancelTimerAlert(_id: string): Promise<void> {}
+
+export async function showNativeNow(_title: string, _body: string): Promise<void> {}

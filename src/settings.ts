@@ -24,6 +24,8 @@ export type Settings = {
   appLock: boolean;
   /** 'system' follows the device. */
   language: LanguageSetting;
+  /** The home screen's one-time "turn on reminders" prompt was answered. */
+  reminderTipDone: boolean;
 };
 
 export const COLORS = ['#F97316', '#EF4444', '#EC4899', '#8B5CF6', '#3B82F6', '#14B8A6', '#22C55E', '#EAB308'];
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   groupByTime: false,
   appLock: false,
   language: 'system',
+  reminderTipDone: false,
 };
 
 const oneOf = <T>(value: unknown, options: readonly T[], fallback: T): T =>
@@ -64,6 +67,7 @@ export function normalizeSettings(raw: unknown): Settings {
     groupByTime: bool(s.groupByTime, d.groupByTime),
     appLock: bool(s.appLock, d.appLock),
     language: oneOf(s.language, ['system', 'en', 'ro'] as const, d.language),
+    reminderTipDone: bool(s.reminderTipDone, d.reminderTipDone),
   };
 }
 

@@ -35,7 +35,7 @@ export default function TransferScreen() {
   const [mode, setMode] = useState<Mode>(linkCode ? 'receive' : 'send');
 
   return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
       <Stack.Screen options={header} />
       <Text style={[styles.intro, { color: theme.muted }]}>
         {t('Copy your habits to a new phone, computer or browser, with no account. They travel encrypted, and the code works once, for 10 minutes.')}

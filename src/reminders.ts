@@ -16,7 +16,7 @@ import type { DoneEntry } from './doneQueue';
 import { takeDone } from './doneStore';
 import { labelOf } from './habitOps';
 import { language, t } from './i18n';
-import { ensureNativePermission, onNotificationResponse, scheduleNative } from './notifications';
+import { ensureNativePermission, onNotificationResponse, scheduleNative, showNativeNow } from './notifications';
 import {
   doneCategory,
   doneLabels,
@@ -30,7 +30,7 @@ import {
   type SummarySetting,
 } from './reminderPlan';
 import type { Habit } from './types';
-import { needsHomeScreen, onPushNavigate, syncWebPush, webPushAvailable } from './webPush';
+import { needsHomeScreen, onPushNavigate, sendTestPush, showLocal, syncWebPush, webPushAvailable } from './webPush';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
 const browserNotifications = Platform.OS === 'web' && typeof window !== 'undefined' && 'Notification' in window;
@@ -49,6 +49,42 @@ export const reminderMode: ReminderMode = native
 
 export const remindersSupported = reminderMode !== 'none';
 export { needsHomeScreen };
+
+const testTitle = () => t('Notifications are working');
+const testBody = () => t("You'll get your Streaks reminders here.");
+
+/**
+ * What happened to a test notification:
+ * - sent: on its way, the same way real reminders travel.
+ * - local: shown, but only while Streaks is open (the reminder server couldn't be reached).
+ * - denied: notifications are blocked for Streaks.
+ * - home-screen: iPhone/iPad Safari, which needs Streaks on the Home Screen first.
+ * - unsupported: this browser can't show notifications.
+ */
+export type TestResult = 'sent' | 'local' | 'denied' | 'home-screen' | 'unsupported';
+
+/** Asks for permission if needed, then sends a notification right away. */
+export async function sendTestNotification(): Promise<TestResult> {
+  if (needsHomeScreen) return 'home-screen';
+  if (reminderMode === 'none') return 'unsupported';
+  if (!(await ensurePermission())) return 'denied';
+  if (reminderMode === 'native') {
+    await showNativeNow(testTitle(), testBody());
+    return 'sent';
+  }
+  if (reminderMode === 'push') {
+    try {
+      await sendTestPush();
+      return 'sent';
+    } catch (error) {
+      console.warn('Test push failed; showing it locally.', error);
+      await showLocal(testTitle(), testBody()).catch(() => new Notification(testTitle(), { body: testBody(), icon: '/icon-192.png' }));
+      return 'local';
+    }
+  }
+  new Notification(testTitle(), { body: testBody(), icon: '/icon-192.png' });
+  return reminderMode === 'desktop' ? 'sent' : 'local';
+}
 
 /** How late an in-app reminder may still be shown, e.g. after the computer wakes from sleep. */
 const GRACE_MS = 30 * 60_000;
@@ -138,7 +174,13 @@ export function useReminders(
         names,
         summary: { date: today, body: todaySummary ? messageFor(todaySummary).body : '' },
         buttons,
-        labels: { title: summaryTitle(), body: t('Time to tick it off.'), body2: genericBody() },
+        labels: {
+          title: summaryTitle(),
+          body: t('Time to tick it off.'),
+          body2: genericBody(),
+          testTitle: testTitle(),
+          testBody: testBody(),
+        },
       })
         .then((on) => setPushStatus(on ? 'on' : 'off'))
         .catch((error) => {

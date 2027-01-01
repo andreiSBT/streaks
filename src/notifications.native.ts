@@ -136,3 +136,8 @@ export async function scheduleTimerAlert(date: Date, title: string, body: string
 export async function cancelTimerAlert(id: string): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(id);
 }
+
+/** A notification right now, to check they arrive. */
+export async function showNativeNow(title: string, body: string): Promise<void> {
+  await Notifications.scheduleNotificationAsync({ content: { title, body, data: { url: '/settings' } }, trigger: null });
+}
